@@ -48,3 +48,9 @@ variable "object_viewers" {
   description = "IAM members granted roles/storage.objectViewer on this bucket (readers)."
   default     = []
 }
+
+variable "object_creators" {
+  type        = set(string)
+  description = "IAM members granted roles/storage.objectCreator on this bucket (create only, no overwrite or delete). Use with object_viewers for a unit that appends objects, such as job-notify writing review events to the feed."
+  default     = []
+}

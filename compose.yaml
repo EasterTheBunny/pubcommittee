@@ -1,5 +1,5 @@
 # Local stack on the shared data volume. M1-01 shipped the placeholder
-# read-api on the memory target; M1-03a runs it on the local target. No Postgres in M1. The emulator profile (M1-03b) starts the Cloud Storage
+# read-api on the memory target; M1-03a runs it on the local target. Postgres (M2-02) is the private SQL store of the local target. The emulator profile (M1-03b) starts the Cloud Storage
 # stand-in and the Firestore emulator for the cloud adapters' conformance runs.
 # The full local app (web, admin-api, and the jobs that fill .local-data) is driven by
 # scripts/local.sh: build, up (Ctrl+C stops and removes everything), down. See README § Run the app.
@@ -77,6 +77,16 @@ services:
       READ_API_URL: http://read-api:8080
       PUBLIC_API_URL: http://localhost:8080
       PORT: "3000"
+      # The address the app has for itself: share links and preview cards (og:url, og:image) are absolute
+      # and adapter-node assumes https without it (M2-12).
+      ORIGIN: ${PUBLIC_UI_URL:-http://localhost:3000}
+      # Where browsers sign in and write (M2-15): the pages link to write-api's forms (no scripts) and call it by fetch with credentials (CORS from this app's origin only).
+      PUBLIC_WRITE_API_URL: ${WRITE_API_URL:-http://localhost:8082}
+      # Where this server reads write-api's public push key (one GET, no cookie).
+      WRITE_API_URL: http://write-api:8080
+      # Seconds a page that shows review items (bill, version, section, line, suggestions, suggested edit, thread
+      # pages) may be cached, by the browser and by the service worker (M2-23). Empty means the default, 20.
+      REVIEW_PAGE_MAX_AGE: ${REVIEW_PAGE_MAX_AGE:-}
     ports:
       - "127.0.0.1:3000:3000"
     read_only: true
@@ -131,6 +141,56 @@ services:
         limits:
           cpus: "0.5"
           memory: 256M
+    mem_reservation: 64M
+
+  # Credentialed service (profile app): sign-in, sessions, and the write barriers (M2-05). On the
+  # local stack the app and write-api are two localhost ports, one site, so SameSite=Lax cookies work;
+  # sign-in goes to the stand-in provider's account picker at /standin/<provider>/authorize (no real
+  # provider account). The Postgres DSN and key secret are local-only placeholders, never used outside
+  # this file. PROVISION_INVITES creates the invited test accounts (tester, steward, moderator) at start.
+  write-api:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE: write-api
+        TARGET: local
+    # Writes review items (comments, suggested edits) into the data volume read-api serves (M2-06).
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    volumes:
+      - ./.local-data:/data
+    environment:
+      DATA_DIR: /data
+      PORT: "8080"
+      METRICS_PORT: "9464"
+      OTEL_SERVICE_NAME: write-api
+      POSTGRES_DSN: postgres://pc:pc-local-only@postgres:5432/pc
+      LOCAL_KEYS_SECRET: local-only-placeholder-secret-0123456789abcdef
+      # Public key only; the private key is read only by job-notify (M2-09).
+      VAPID_PUBLIC_KEY_FILE: /data/vapid/public.key
+      WEB_ORIGIN: ${PUBLIC_UI_URL:-http://localhost:3000}
+      PUBLIC_URL: ${WRITE_API_URL:-http://localhost:8082}
+      DEFAULT_COUNTRY: US
+      PROVISION_INVITES: "1"
+      # Empty means the built-in limits (write=60, read=300, auth=30 per minute, burst 10).
+      WRITE_API_LIMITS: ${WRITE_API_LIMITS:-}
+    ports:
+      - "127.0.0.1:8082:8080"
+    read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/service", "-healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
     mem_reservation: 64M
 
   # Jobs (profile jobs): run once each with `docker compose run --rm <job> <flags>`;
@@ -191,6 +251,122 @@ services:
     deploy: *job-limits
     mem_reservation: 128M
 
+  # The count batcher (M2-08): one batch by hand with `scripts/local.sh job job-batcher` (add --dry-run to
+  # see it without writing). It reads the signal ledger in Postgres, writes the audit record there, and
+  # writes the public snapshots read-api serves from the data directory. The DSN is a local-only placeholder.
+  # The prototype interval is hourly and N is 5 (M2-00; final values are an M2 exit decision); BATCH_INTERVAL,
+  # BATCH_THRESHOLD, and BRIEF_MINIMUM (the example of design/03 rule 6, not a decision) override them.
+  # The brief page (M2-11) needs no service of its own: read-api serves /v1/briefs/<bill> from the latest
+  # batch and web renders /bills/<bill>/brief, so after a batch `scripts/local.sh up` shows it.
+  job-batcher:
+    profiles: ["jobs"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE: job-batcher
+        TARGET: local
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    environment: &batcher-env
+      DATA_DIR: /data
+      POSTGRES_DSN: postgres://pc:pc-local-only@postgres:5432/pc
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      BATCH_INTERVAL: ${BATCH_INTERVAL:-1h}
+      BATCH_THRESHOLD: ${BATCH_THRESHOLD:-5}
+      BRIEF_MINIMUM: ${BRIEF_MINIMUM:-25}
+    volumes:
+      - ./.local-data:/data
+    read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy: *job-limits
+    mem_reservation: 128M
+
+  # Content-free device notifications (M2-09): each subscribed device gets a push that says only that there
+  # are updates, never what they are. Run by hand with `scripts/local.sh job job-notify` (add --dry-run to see
+  # it without sending). It also adds review events to the change feed. The VAPID key pair is a development
+  # pair generated into .local-data/vapid/ and never committed; pushes go to the browser vendor's push service.
+  # The Postgres DSN and key secret are local-only placeholders, the same as write-api's.
+  job-notify:
+    profiles: ["jobs"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE: job-notify
+        TARGET: local
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    environment: &notify-env
+      DATA_DIR: /data
+      POSTGRES_DSN: postgres://pc:pc-local-only@postgres:5432/pc
+      LOCAL_KEYS_SECRET: local-only-placeholder-secret-0123456789abcdef
+      VAPID_DIR: /data/vapid
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    volumes:
+      - ./.local-data:/data
+    read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy: *job-limits
+    mem_reservation: 128M
+
+  # The same job repeating while the stack is up, so counts appear without running anything by hand. The
+  # local interval is short (default 5m) so a change shows within minutes; the batch rules are the same.
+  batcher:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE: job-batcher
+        TARGET: local
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    command: ["--every", "1m"]
+    environment:
+      <<: *batcher-env
+      BATCH_INTERVAL: ${LOCAL_BATCH_INTERVAL:-5m}
+    volumes:
+      - ./.local-data:/data
+    read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 128M
+    mem_reservation: 64M
+
+  # The job-notify job repeating while the stack is up (M2-09), so a device hears about an update within a
+  # minute of it appearing in the feed. Same environment and rules as job-notify.
+  notifier:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        SERVICE: job-notify
+        TARGET: local
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    command: ["--every", "1m"]
+    environment:
+      <<: *notify-env
+    volumes:
+      - ./.local-data:/data
+    read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 128M
+    mem_reservation: 64M
+
   # Emulators (profile emulator, M1-03b): what the emulator build target and the cloud
   # adapters' conformance tests talk to. Clients set STORAGE_EMULATOR_HOST=gcs-emulator:4443
   # and FIRESTORE_EMULATOR_HOST=firestore-emulator:8080. Neither checks IAM.
@@ -225,6 +401,36 @@ services:
           cpus: "1.0"
           memory: 1536M
     mem_reservation: 768M
+
+  # Private SQL (profile app, or profile postgres for the adapter tests): PostgreSQL 17, official image
+  # pinned by digest (tag 17-bookworm, 2026-11-27). The adapter's conformance tests and write-api, once
+  # M2-05 wires it, reach it at postgres:5432; the host port is loopback only. The user, password, and
+  # database are local-only placeholders, never used outside this file. Data lives in the pg-data volume
+  # and survives `scripts/local.sh down`; `docker volume rm` it to start over. Migrations are applied by
+  # the adapter's DB.Migrate (internal/adapters/postgres/AGENTS.md), not by this container.
+  postgres:
+    profiles: ["app", "postgres"]
+    image: postgres@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+    environment:
+      POSTGRES_USER: pc
+      POSTGRES_PASSWORD: pc-local-only
+      POSTGRES_DB: pc
+    command: ["postgres", "-c", "max_connections=100", "-c", "shared_buffers=64MB"]
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pc -d pc"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    mem_reservation: 256M
 
   otel-collector:
     image: otel/opentelemetry-collector@sha256:34b24b740c3c88d3467740e8642a397c13898ef76d7295c5425164c482ed1b73
@@ -267,3 +473,6 @@ services:
           cpus: "0.5"
           memory: 256M
     mem_reservation: 128M
+
+volumes:
+  pg-data:

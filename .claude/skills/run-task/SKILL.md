@@ -23,7 +23,7 @@ Agent commits are **unsigned, local, and never pushed**. The user signs only the
 
 1. Your task file: Goal, Read first, Scope, Deliverables, Requirements, Suggested breakdown, Acceptance criteria, Open questions.
 2. Every doc and section under **Read first**.
-3. `AGENTS.md` at the repository root and in every directory your task touches; `design/tasks/README.md` § M1 boundaries, and `design/tasks/<milestone>/environments.md` for your stage and the operator-versus-agent table.
+3. `AGENTS.md` at the repository root and in every directory your task touches; `design/tasks/README.md` § the boundaries of your milestone (for example § M2 boundaries that every task respects), and `design/tasks/<milestone>/environments.md` for your stage and the operator-versus-agent table.
 4. The code your dependencies left on your branch.
 
 ## 2. Set up

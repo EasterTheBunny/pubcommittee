@@ -178,7 +178,7 @@ func TestGradeOutputGradesEachOnCountMismatch(t *testing.T) {
 	}
 	store := memory.New()
 	d := Deps{
-		Ports: store.PlatformPorts(), Now: func() time.Time { return time.Unix(0, 0) },
+		Ports: store.PlatformPorts().Generation(), Now: func() time.Time { return time.Unix(0, 0) },
 		Log: slog.New(slog.DiscardHandler),
 	}
 	gen := &oneVerdictGen{}

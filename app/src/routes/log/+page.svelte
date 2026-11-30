@@ -31,6 +31,24 @@
 						</div>
 						<p class="mt-2 font-semibold">{entry.subject}</p>
 						<p class="mt-1 text-[15px] text-ink-2">Reason: {entry.reason}</p>
+						{#if entry.actor_role}
+							<p class="mt-1 text-sm text-muted">By {entry.actor_role}</p>
+						{/if}
+						{#if entry.note}
+							<blockquote
+								class="mt-2 border-l-2 border-line-strong pl-3 text-[15px] whitespace-pre-line"
+								data-content-class={entry.note.content_class}
+								data-testid="log-note"
+							>
+								<span class="eyebrow">Steward note</span>
+								<br />
+								{entry.note.text}
+							</blockquote>
+						{:else if entry.note_removed}
+							<p class="mt-2 text-sm text-muted" data-testid="log-note-removed">
+								Note removed by a moderator. The action stands.
+							</p>
+						{/if}
 					</li>
 				{/each}
 			</ol>

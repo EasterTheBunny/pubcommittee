@@ -3,6 +3,8 @@
 import { error, redirect } from '@sveltejs/kit';
 import { billHref } from '#lib/links.ts';
 import { readApi } from '#lib/server/api.ts';
+import { loadBillCounts, type BillCounts } from '#lib/server/counts.ts';
+import { loadReviewItems, type ReviewItems } from '#lib/server/review.ts';
 import type {
 	Bill,
 	BillSummaryDoc,
@@ -50,6 +52,13 @@ export type BillPageData =
 			summary: Part<BillSummaryDoc>;
 			changes: Part<VersionChangeSummary> | null;
 			citations: Part<Citation[]>;
+			review: ReviewItems;
+			/** The catalog entry of the bill (topics, reasons); null when the catalog does not list it. */
+			entry: CatalogEntry | null;
+			/** The sections of the bill's latest version, the choices of a rider pick on an Oppose (M2-23). */
+			riderSections: { value: string; label: string }[];
+			/** The published counts of the latest batch, for the header card and the sections' rider chips (M2-24). */
+			counts: BillCounts | null;
 	  };
 
 /** An entry that is in the catalog but not tracked: it links out and never shows text. */
@@ -85,22 +94,37 @@ export async function loadBillPage(
 	// the page address follows, so a link to the referral lands on the version it collapsed into.
 	if (versionParam !== 'latest' && versionParam !== code) redirect(308, billHref(billId, code));
 	const first = bill.data.versions[0]?.code === code;
-	const [explanations, summary, changes, citations] = await Promise.all([
+	const [explanations, summary, changes, citations, review, entry, counts] = await Promise.all([
 		readApi.listExplanations(f, billId, code),
 		part(readApi.getBillSummary(f, billId, code)),
 		first ? Promise.resolve(null) : part(readApi.getVersionChangeSummary(f, billId, code)),
-		part(readApi.listCitations(f, billId, code))
+		part(readApi.listCitations(f, billId, code)),
+		loadReviewItems(f, billId, code),
+		catalogEntry(f, billId),
+		loadBillCounts(f, billId)
 	]);
+	const latest =
+		code === bill.data.versions.at(-1)?.code
+			? version
+			: await readApi.getVersion(f, billId, 'latest');
+	const riderSections = (latest.ok ? latest.data.sections : []).map((s) => ({
+		value: s.id,
+		label: `${s.label} ${s.heading}`.trim() || `Section ${s.id}`
+	}));
 	return {
 		kind: 'tracked',
 		bill: bill.data,
 		version: version.data,
+		riderSections,
 		explanations: explanations.ok ? ((explanations.data.items ?? []) as Explanation[]) : [],
 		summary,
 		changes,
 		citations: citations.ok
 			? { ok: true, data: (citations.data.items ?? []) as Citation[] }
-			: citations
+			: citations,
+		review,
+		entry,
+		counts
 	};
 }
 
@@ -151,8 +175,12 @@ export interface AddressPageData {
 	sectionPath: string[];
 	section: SectionResource['section'] | null;
 	lines: LineRangeResource['lines'];
+	/** Every line of the section, so a suggested edit can start from the words it replaces, nested lines included (M2-22). */
+	sectionLines: LineRangeResource['lines'];
 	range: { from: number; to: number } | null;
 	explanations: Explanation[];
+	/** The line comment threads of this version, shown in line under the lines they target (M2-22). */
+	review: ReviewItems;
 	notice: ChangedSince;
 	versionLabel: string;
 }
@@ -220,7 +248,13 @@ export async function loadAddressPage(
 	if (!res.ok)
 		error(res.status === 404 || res.status === 400 ? res.status : 503, 'No such address.');
 
-	const explanations = await readApi.listExplanations(f, p.bill, res.code);
+	const [explanations, review, whole] = await Promise.all([
+		readApi.listExplanations(f, p.bill, res.code),
+		loadReviewItems(f, p.bill, res.code),
+		res.section || !res.range
+			? Promise.resolve(null)
+			: readApi.getSection(f, { bill: p.bill, version: res.code, section: res.sectionId })
+	]);
 	let notice: ChangedSince = { kind: 'current' };
 	if (!res.address.is_latest) {
 		const latest = res.address.latest_version;
@@ -243,12 +277,18 @@ export async function loadAddressPage(
 		sectionPath: res.sectionPath,
 		section: res.section,
 		lines: res.lines,
+		sectionLines: res.section
+			? res.section.lines
+			: whole?.ok
+				? whole.data.section.lines
+				: res.lines,
 		range: res.range,
 		explanations: explanations.ok
 			? ((explanations.data.items ?? []) as Explanation[]).filter(
 					(e) => e.section_id === res.sectionId
 				)
 			: [],
+		review,
 		notice,
 		versionLabel: v ? `${v.type} (${v.code})` : `version ${res.code}`
 	};

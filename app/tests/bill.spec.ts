@@ -21,7 +21,8 @@ test('bill page shows the latest version with numbered lines and two distinct la
 
 test('version switcher opens an older version with a notice', async ({ page }) => {
 	await page.goto(bill);
-	await page.getByRole('navigation', { name: 'Versions' }).getByRole('link').first().click();
+	// The version choice is a drop-down in the header (M2-20); with scripts a choice goes straight there.
+	await page.getByLabel('Version').selectOption('ih');
 	await expect(page).toHaveURL(/\/v\/ih$/);
 	await expect(page.getByText('You are reading an older version.')).toBeVisible();
 	await page.getByRole('link', { name: 'See the current version' }).click();

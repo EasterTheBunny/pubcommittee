@@ -15,11 +15,11 @@ import (
 
 // wire builds the platform ports on the emulators and the offline generator:
 // no model runs on the emulator target.
-func wire(tel *telemetry.Telemetry, cfg config) (data.PlatformPorts, data.Generator, error) {
+func wire(tel *telemetry.Telemetry, cfg config) (data.GenerationPorts, data.Generator, error) {
 	p, err := cloudports.Open(context.Background(), cloudports.Emulator, os.Getenv)
 	if err != nil {
-		return data.PlatformPorts{}, nil, fmt.Errorf("cloud ports: %w", err)
+		return data.GenerationPorts{}, nil, fmt.Errorf("cloud ports: %w", err)
 	}
 	gen := fakegen.New(fakegen.Config{Files: p.Objects})
-	return tel.WrapPlatform("emulator", p.Platform()), tel.WrapGenerator(cfg.Generator, gen), nil
+	return tel.WrapPlatform("emulator", p.Platform()).Generation(), tel.WrapGenerator(cfg.Generator, gen), nil
 }

@@ -35,3 +35,12 @@
 ## Open questions
 
 - Rotation procedure ([M2-00](00-decisions-and-prerequisites.md)).
+
+## Decisions recorded (M2-03 code run)
+
+- Code and tests done (merged 1e9ee53). Rechecked by the orchestrator: lint 0 on 4 tags, race tests with Postgres, all M2 acceptance, `go test -tags gcp` for kmsgcp, `test/ci/tags.sh` and `deps.sh`; `read-api` links no KMS package. `cloud.google.com/go/kms v1.35.0`.
+- The `Keys` conformance suite passes against an in-process fake KMS. Against a real `dev` key it needs two key rings, since the suite's factory takes a seed and checks that a different secret gives a different result.
+- Rotation procedure written (architecture § Adapters, `internal/adapters/kmsgcp/AGENTS.md`); the re-keying job itself is not built here and waits for the first real rotation.
+- Each HMAC is a KMS call (latency and about $0.03 per 10,000 operations); acceptable for the prototype, measured in `dev`.
+- Still open (cloud phase): both criteria, after M2-16 creates the keys.
+

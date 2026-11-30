@@ -19,6 +19,15 @@ const (
 	FeedExplanationCorrected = "explanation-corrected" // a revised change explanation
 	FeedPolicy               = "policy"                // a selection policy version
 	FeedLogEntry             = "log-entry"             // an administrator log entry
+	FeedRevision             = "revision"              // a supported suggestion was revised (M2-09)
+	FeedStale                = "stale"                 // a suggestion no longer matches the latest version (M2-09)
+	FeedRemoved              = "removed"               // a review item was removed or withdrawn (M2-09, M2-14)
+	FeedThread               = "thread"                // a comment thread was started (M2-14)
+	FeedSuggestion           = "suggestion"            // a suggested edit was made (M2-14)
+	FeedComment              = "comment"               // a reply was added to a thread (M2-14)
+	FeedReanchored           = "re-anchored"           // a steward moved a suggestion to a new anchor (M2-14)
+	FeedSteward              = "steward"               // a steward acted on a suggestion (M2-24)
+	FeedWordingFix           = "wording-fix"           // a steward offered the author a wording fix (M2-24)
 )
 
 // FeedPath is the storage path of the published feed file.

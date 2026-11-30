@@ -8,9 +8,14 @@ Owns: adapter packages. Does not own: port definitions or suites (`internal/data
 - An adapter implements ports and returns domain types only; vendor types, errors, and timestamps never cross the port. Wrap failures in `data.ErrNotFound`, `ErrConflict`, `ErrUnavailable`, `ErrRateLimited`, `ErrInvalid`.
 - The constructor takes a typed config and fails fast on missing values without network calls. Credentials come from workload identity, never config files.
 - Every adapter's tests call the conformance suites for the ports it implements. An adapter that fails a suite cannot be wired.
-- Local-only adapters (`fsobject`, `fsdocs`, `localkeys`, `localauth`) and their helper `fsutil` are never imported from `wiring_gcp.go`.
+- `kmsgcp` is linked by `write-api` and `job-notify` only (gcp target); never by `read-api` or `job-batcher` (M2-03).
+- Local-only adapters (`fsobject`, `fsdocs`, `fsflags`, `localkeys`, `localauth`, `localidp`, `memwrite`) and their helper `fsutil` are never imported from `wiring_gcp.go`.
 - Vendor SDKs are imported only inside the adapter package that needs them.
 - Adapters do not instrument themselves; `internal/telemetry` wraps ports.
+
+- `memwrite` is the memory stand-in for the private SQL and key ports (`internal/data/write`); one small type per port, not one `Store`, because method names collide. `memory` never imports `internal/data/write`: `read-api` links `memory`.
+- `socialidp` is the Google (`openid` only) and Facebook (`public_profile` only) sign-in provider; `gcpsecret` reads client secrets and the SQL DSN from Secret Manager by reference. Both are wired only by `cmd/write-api/wiring_cloud.go`; tests use an in-process fake provider and never reach a real one. Secrets, codes, and tokens never go in an error or log.
+- `webpush` (RFC 8030, 8291, 8292) is wired only by `job-notify`, the only holder of the VAPID private key; it sends `write.PushPayload` and nothing else, refuses redirects and non-public addresses, and its tests send only to a local test server. `fakenotify` records messages and sends none.
 
 ## Commands
 - `docker exec pc-<id>-dev go test -tags memory ./internal/adapters/...`

@@ -190,15 +190,19 @@ func (r *run) trackedBill(ctx context.Context, c data.CatalogEntry) error {
 		}
 		return fmt.Errorf("list versions %s: %w", c.Bill.ID(), err)
 	}
+	latest := ""
+	if len(vs) > 0 {
+		latest = vs[len(vs)-1].Ref.Version
+	}
 	for _, vs := range vs {
-		if err := r.version(ctx, vs.Ref); err != nil {
+		if err := r.version(ctx, vs.Ref, latest); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (r *run) version(ctx context.Context, ref data.VersionRef) error {
+func (r *run) version(ctx context.Context, ref data.VersionRef, latest string) error {
 	r.rep.Versions++
 	v, err := r.Ports.BillText.GetVersion(ctx, ref)
 	if err != nil {
@@ -225,7 +229,7 @@ func (r *run) version(ctx context.Context, ref data.VersionRef) error {
 		return err
 	}
 	r.versionEvent(ref)
-	return nil
+	return r.reviewItems(ctx, ref, latest)
 }
 
 // lawExport exports the cited provisions of a version under the current

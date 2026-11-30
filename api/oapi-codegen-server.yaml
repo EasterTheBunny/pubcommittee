@@ -1,0 +1,8 @@
+# oapi-codegen settings for read-api's ServerInterface (file server.gen.go beside api.gen.go). The write-api
+# operations are tagged below and left out; write-api (M2-05) wires its own handlers from the models and the spec.
+package: apiv1
+generate:
+  std-http-server: true
+output-options:
+  skip-prune: true
+  exclude-tags: [account, write-review, signals, moderation, stewardship]

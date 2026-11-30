@@ -18,6 +18,13 @@
 // queries are in indexes/firestore.indexes.json, which also exempts the large
 // body field from indexing.
 //
+// Review data (M2-28). Threads, comments, suggestions, their revisions, and
+// published count snapshots implement data.ReviewReader, data.Snapshots, and
+// (the write side, asserted in tests so read-api never links package write)
+// write.ReviewItems and write.SnapshotStore. The documents and their query
+// fields are listed in review.go and snapshots.go; none holds an account id.
+// Flags and moderator history are private and live in Postgres, not here.
+//
 // Transactions. ApplyLogged writes the change, the log entry, and the log
 // sequence counter in one transaction, so either all of them or none are
 // applied. Record increments the same counter in a transaction.
@@ -57,7 +64,10 @@ const (
 
 // Collections lists every collection the adapter owns.
 func Collections() []string {
-	return []string{colBills, colCatalog, colPolicy, colExplanations, colGenerations, colLog, colLogSeq, colIngest}
+	return []string{
+		colBills, colCatalog, colPolicy, colExplanations, colGenerations, colLog, colLogSeq, colIngest,
+		colThreads, colComments, colSuggestions, colRevisions, colSnapshots,
+	}
 }
 
 // Config configures a Store.

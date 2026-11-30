@@ -4,3 +4,5 @@ rules:
   no-server-example.com: off
   security-defined: off
   no-unused-components: off
+  # The sign-in routes answer only with redirects (302), by design.
+  operation-2xx-response: off

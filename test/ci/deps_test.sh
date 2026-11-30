@@ -3,8 +3,8 @@
 set -eu
 . "$(dirname "$0")/lib.sh"
 
-sql_keys='/adapters/(postgres|kmsgcp|localkeys)|jackc/pgx|cloud\.google\.com/go/kms'
-local_only='/adapters/(fsobject|fsdocs|localkeys|localauth)'
+sql_keys='/adapters/(postgres|kmsgcp|localkeys|memwrite)|/internal/data/write|jackc/pgx|cloud\.google\.com/go/kms'
+local_only='/adapters/(fsobject|fsdocs|localkeys|localauth|localidp|memwrite)'
 
 expect_violation() {
 	if printf '%s\n' "$2" | forbid_in_list "$1" >/dev/null; then
@@ -19,6 +19,10 @@ expect_violation "$sql_keys" github.com/easterthebunny/pubcommittee/internal/ada
 expect_violation "$sql_keys" github.com/easterthebunny/pubcommittee/internal/adapters/localkeys
 expect_violation "$local_only" github.com/easterthebunny/pubcommittee/internal/adapters/fsdocs
 expect_violation "$local_only" github.com/easterthebunny/pubcommittee/internal/adapters/fsobject
+expect_violation "$sql_keys" github.com/easterthebunny/pubcommittee/internal/data/write
+expect_violation "$sql_keys" github.com/easterthebunny/pubcommittee/internal/adapters/memwrite
+expect_violation "$local_only" github.com/easterthebunny/pubcommittee/internal/adapters/memwrite
+expect_violation "$local_only" github.com/easterthebunny/pubcommittee/internal/adapters/localidp
 
 printf '%s\n' fmt github.com/easterthebunny/pubcommittee/internal/adapters/memory | forbid_in_list "$sql_keys" >/dev/null
 echo "ok: dependency check detects violations and passes clean lists"

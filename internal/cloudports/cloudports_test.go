@@ -30,3 +30,27 @@ func TestOpenValidatesWithoutNetwork(t *testing.T) {
 		}
 	}
 }
+
+func TestDocsOnlyValidatesWithoutNetwork(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		target cloudports.Target
+		env    map[string]string
+	}{
+		"gcp missing project":    {cloudports.GCP, map[string]string{}},
+		"gcp with emulator host": {cloudports.GCP, map[string]string{"GCP_PROJECT": "p", "FIRESTORE_EMULATOR_HOST": "x:1"}},
+		"gcp with storage host":  {cloudports.GCP, map[string]string{"GCP_PROJECT": "p", "STORAGE_EMULATOR_HOST": "x:1"}},
+		"emulator without host":  {cloudports.Emulator, map[string]string{}},
+		"unknown target":         {"other", map[string]string{}},
+	} {
+		if err := cloudports.CheckDocs(c.target, env(c.env)); !errors.Is(err, data.ErrInvalid) {
+			t.Errorf("%s: err = %v, want ErrInvalid", name, err)
+		}
+		if _, err := cloudports.OpenDocs(t.Context(), c.target, env(c.env)); !errors.Is(err, data.ErrInvalid) {
+			t.Errorf("%s: open err = %v, want ErrInvalid", name, err)
+		}
+	}
+	if err := cloudports.CheckDocs(cloudports.GCP, env(map[string]string{"GCP_PROJECT": "p"})); err != nil {
+		t.Errorf("project alone: %v", err)
+	}
+}

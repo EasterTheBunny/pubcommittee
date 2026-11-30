@@ -7,7 +7,8 @@
 		title,
 		doc,
 		emptyText,
-		textHref = '#bill-text'
+		textHref = '#bill-text',
+		flat = false
 	}: {
 		title: string;
 		doc: {
@@ -20,6 +21,8 @@
 		emptyText: string;
 		/** The bill text the summary describes. */
 		textHref?: string;
+		/** No box of its own: the panel sits inside a header or a container that has one (M2-20). */
+		flat?: boolean;
 	} = $props();
 
 	const flagLabels: Record<ExplanationFlag | 'no-differences', string> = {
@@ -41,7 +44,7 @@
 
 {#if doc}
 	<section
-		class="rounded-xl border border-support-line bg-support-soft p-4"
+		class={flat ? '' : 'rounded-xl border border-support-line bg-support-soft p-4'}
 		data-content-class={doc.content_class}
 	>
 		<h3 class="eyebrow">{title}</h3>

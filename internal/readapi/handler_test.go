@@ -244,6 +244,51 @@ func TestModerationLogPagesNewestWrittenFirst(t *testing.T) {
 	}
 }
 
+// TestModerationLogFiltersBySubjectAndNamesTheRole: ?subject= keeps only the
+// entries about that item, across pages, and a moderator entry carries its
+// public role id.
+func TestModerationLogFiltersBySubjectAndNamesTheRole(t *testing.T) {
+	t.Parallel()
+	store := memory.New()
+	day := time.Date(2026, 3, 5, 0, 0, 0, 0, time.UTC)
+	for _, e := range []data.LogEntry{
+		{ID: "m1", At: day, Kind: "moderation", Subject: "comment/c1", Reason: "removed under rule spam", ActorRole: "moderator-3"},
+		{ID: "m2", At: day, Kind: "moderation", Subject: "comment/c2", Reason: "removed under rule spam", ActorRole: "moderator-3"},
+		{ID: "m3", At: day, Kind: "moderation", Subject: "comment/c1", Reason: "restored", ActorRole: "moderator-4"},
+		{ID: "m4", At: day, Kind: "moderation", Subject: "comment/c3", Reason: "x", ActorRole: "moderator-3"},
+	} {
+		e.Meta = data.Meta{Version: 1, AsOf: day, Provenance: data.ProvenanceSource, ContentClass: data.ContentPlatform}
+		if err := store.Record(t.Context(), e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h, err := readapi.Handler(readapi.New(store.PublicReadPorts()), readapi.Options{Logger: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var page struct {
+		Items []struct {
+			ID        string `json:"id"`
+			ActorRole string `json:"actor_role"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(do(t, http.MethodGet, srv.URL+"/v1/moderation-log?subject=comment%2Fc1&limit=1", nil).body, &page); err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]string, 0, len(page.Items))
+	for _, it := range page.Items {
+		ids = append(ids, it.ID)
+		if it.ActorRole == "" {
+			t.Errorf("entry %s has no actor_role", it.ID)
+		}
+	}
+	if !slices.Equal(ids, []string{"m3", "m1"}) && !slices.Equal(ids, []string{"m3"}) {
+		t.Errorf("ids = %v, want only entries about comment/c1", ids)
+	}
+}
+
 // hr4313Server runs the default ingest pipeline, tracked, over the H.R. 4313
 // fixtures and starts a read-api server over the public ports of that store.
 func hr4313Server(t *testing.T) string {

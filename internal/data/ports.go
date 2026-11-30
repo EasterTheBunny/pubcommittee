@@ -41,6 +41,11 @@ type Moderation interface {
 	// Record appends an entry; recording an entry with the same ID and
 	// identical content is a no-op, with different content ErrConflict.
 	Record(ctx context.Context, e LogEntry) error
+	// GetLogEntry returns one entry; ErrNotFound if none (M2-25).
+	GetLogEntry(ctx context.Context, id string) (LogEntry, error)
+	// SetNoteRemoved sets or clears the removed mark of an entry's steward note, so the note stops being
+	// served while the entry stays. ErrNotFound if none, ErrInvalid if the entry has no note (M2-25).
+	SetNoteRemoved(ctx context.Context, id string, removed bool) error
 }
 
 // Change is one platform document write. Exactly one field is set;

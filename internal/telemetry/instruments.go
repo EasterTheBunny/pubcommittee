@@ -13,16 +13,18 @@ import (
 
 // Instruments are the standard instruments every service gets.
 type Instruments struct {
-	httpDuration metric.Float64Histogram
-	httpActive   metric.Int64UpDownCounter
-	dataDuration metric.Float64Histogram
-	startup      metric.Float64Histogram
-	jobRuns      metric.Int64Counter
-	jobDuration  metric.Float64Histogram
-	jobItems     metric.Int64Counter
-	jobLastRun   metric.Float64Gauge
-	genTokens    metric.Int64Histogram
-	genResults   metric.Int64Counter
+	httpDuration  metric.Float64Histogram
+	httpActive    metric.Int64UpDownCounter
+	dataDuration  metric.Float64Histogram
+	startup       metric.Float64Histogram
+	jobRuns       metric.Int64Counter
+	jobDuration   metric.Float64Histogram
+	jobItems      metric.Int64Counter
+	jobLastRun    metric.Float64Gauge
+	genTokens     metric.Int64Histogram
+	genResults    metric.Int64Counter
+	writeRequests metric.Int64Counter
+	notifications metric.Int64Counter
 }
 
 func newInstruments(m metric.Meter) (*Instruments, error) {
@@ -62,7 +64,7 @@ func newInstruments(m metric.Meter) (*Instruments, error) {
 		metric.WithUnit("s"), metric.WithDescription("Unix seconds of the last run.")); err != nil {
 		return fail("pubcommittee.job.last_run_timestamp", err)
 	}
-	if err = ins.newGenInstruments(m); err != nil {
+	if err = ins.newExtraInstruments(m); err != nil {
 		return nil, err
 	}
 	return ins, nil
@@ -99,6 +101,29 @@ func (i *Instruments) RecordJob(ctx context.Context, name string, start time.Tim
 	i.jobDuration.Record(ctx, time.Since(start).Seconds(), attrs)
 	i.jobItems.Add(ctx, int64(items), attrs)
 	i.jobLastRun.Record(ctx, float64(time.Now().Unix()), attrs)
+}
+
+// RecordWrite counts one write-api request. route is the matched route pattern, outcome is
+// "accepted", "refused", or "rate_limited", and barrier names the barrier that refused it
+// ("origin", "anti-forgery-token", "bearer", "session", "role", "") . It never takes an account,
+// session, or address.
+func (i *Instruments) RecordWrite(ctx context.Context, route, outcome, barrier string) {
+	attrs := []attribute.KeyValue{
+		attribute.String("http.route", route),
+		attribute.String("pubcommittee.outcome", outcome),
+	}
+	if barrier != "" {
+		attrs = append(attrs, attribute.String("pubcommittee.barrier", barrier))
+	}
+	i.writeRequests.Add(ctx, 1, metric.WithAttributes(attrs...))
+}
+
+// RecordNotifications counts job-notify results: outcome is "sent", "gone",
+// "error", or "nothing_new". It takes no account and no item.
+func (i *Instruments) RecordNotifications(ctx context.Context, outcome string, n int) {
+	if n > 0 {
+		i.notifications.Add(ctx, int64(n), metric.WithAttributes(attribute.String("pubcommittee.outcome", outcome)))
+	}
 }
 
 // HTTP wraps next with the standard request instruments. The route is the
@@ -139,6 +164,25 @@ func (s *statusRecorder) WriteHeader(code int) {
 
 // Unwrap lets http.ResponseController reach the underlying writer.
 func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
+
+// newExtraInstruments creates the model-call and write-api instruments.
+func (i *Instruments) newExtraInstruments(m metric.Meter) error {
+	if err := i.newGenInstruments(m); err != nil {
+		return err
+	}
+	var err error
+	if i.writeRequests, err = m.Int64Counter("pubcommittee.write.requests",
+		metric.WithUnit("{request}"),
+		metric.WithDescription("Write-api requests by route, outcome, and barrier; never carries identity.")); err != nil {
+		return fmt.Errorf("telemetry: instrument pubcommittee.write.requests: %w", err)
+	}
+	if i.notifications, err = m.Int64Counter("pubcommittee.notifications",
+		metric.WithUnit("{push}"),
+		metric.WithDescription("job-notify results by outcome; never carries an account or an item.")); err != nil {
+		return fmt.Errorf("telemetry: instrument pubcommittee.notifications: %w", err)
+	}
+	return nil
+}
 
 // newGenInstruments creates the model-call instruments.
 func (i *Instruments) newGenInstruments(m metric.Meter) (err error) {

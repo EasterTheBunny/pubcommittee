@@ -23,6 +23,8 @@ var (
 	_ data.FeedWriter       = (*Store)(nil)
 	_ data.ExportReader     = (*Store)(nil)
 	_ data.ExportWriter     = (*Store)(nil)
+	_ data.ReviewReader     = (*Store)(nil)
+	_ data.Snapshots        = (*Store)(nil)
 )
 
 // PlatformPorts returns the platform group backed by s.
@@ -46,5 +48,6 @@ func (s *Store) PublicReadPorts() data.PublicReadPorts {
 	return data.PublicReadPorts{
 		BillText: s, PublicDocs: s, Comparisons: s, Citations: s, Law: s, Feed: s, Exports: s,
 		Generated: data.NewGeneratedStore(s),
+		Reviews:   s, Snapshots: s,
 	}
 }

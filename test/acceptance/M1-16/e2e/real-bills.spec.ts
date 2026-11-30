@@ -151,17 +151,21 @@ test.describe('without scripts', () => {
 			}
 		}
 	});
-	test('version history: the older version says what changed since; every version is a link', async ({
+	// Since M2-20 (operator, 2026-11-28) the version history is a drop-down: a GET form that works without
+	// scripts ("Go" shows only then), one option per version.
+	test('version history: the older version says what changed since; every version is offered', async ({
 		page
 	}) => {
 		await page.goto('/bills/us-119-hr-4313/v/ih/s/s2/l/2');
 		await expect(page.locator('[data-notice]')).toBeVisible();
 		await page.goto('/bills/us-119-hr-4313/v/ih');
+		const select = page.locator('select[name="version"]');
 		for (const code of await codes('us-119-hr-4313')) {
-			await expect(
-				page.getByRole('navigation', { name: 'Versions' }).locator(`a[href$="/v/${code}"]`).first()
-			).toBeVisible();
+			await expect(select.locator(`option[value="${code}"]`)).toHaveCount(1);
 		}
+		await select.selectOption('eh');
+		await page.getByRole('button', { name: 'Go' }).click();
+		await expect(page).toHaveURL(/\/bills\/us-119-hr-4313\/v\/eh$/);
 	});
 	test('catalog: markup status, official links, selection policy and public log, all server-rendered', async ({
 		page
@@ -301,20 +305,18 @@ test.describe('referral collapse', () => {
 		page
 	}) => {
 		await page.goto('/bills/us-119-hr-4313');
-		const links = page.getByRole('navigation', { name: 'Versions' }).getByRole('link');
-		await expect(links).toHaveCount(3);
-		await expect(links.nth(0)).toHaveAttribute('href', /\/v\/ih$/);
-		await expect(links.nth(1)).toHaveAttribute('href', /\/v\/rh$/);
-		await expect(links.nth(2)).toHaveAttribute('href', /\/v\/eh$/);
+		// The drop-down (M2-20) lists newest first, one option per version; the referral is not one of them.
+		const options = page.locator('select[name="version"] option');
+		await expect(options).toHaveCount(3);
+		await expect(options.nth(0)).toHaveAttribute('value', 'eh');
+		await expect(options.nth(1)).toHaveAttribute('value', 'rh');
+		await expect(options.nth(2)).toHaveAttribute('value', 'ih');
 		const note = page.locator('[data-referral="rfs"]');
 		await expect(note).toHaveCount(1);
 		await expect(note).toContainText('Referred in Senate');
 		await expect(note).toContainText('rfs');
-		// the note sits under the version it collapsed into
-		await expect(page.locator('li', { has: note }).getByRole('link')).toHaveAttribute(
-			'href',
-			/\/v\/eh$/
-		);
+		// the note names the version it collapsed into
+		await expect(note).toContainText('(eh)');
 	});
 
 	test('M1-05b, without scripts: a collapsed referral code redirects to the version it collapsed into', async ({

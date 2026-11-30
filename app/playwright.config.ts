@@ -15,7 +15,8 @@ export default defineConfig({
 		{
 			name: 'phone',
 			use: { ...devices['Pixel 7'] },
-			testMatch: /(phone|catalog|bill|explanation)\.spec\.ts/
+			testMatch:
+				/(phone|catalog|bill|bill-view|bill-view-stack|explanation|round3|round4|round5|counts|oppose-reasons|steward-history)\.spec\.ts/
 		}
 	]
 });

@@ -77,7 +77,8 @@ docker stats --no-stream --filter label=pubcommittee.run=<run id> \
 A task is **ready** when:
 - its `STATUS.md` state is `todo`, or `blocked` and the user says the blocker is cleared;
 - every dependency is `done-local` (local phase) or `done` (cloud phase) and merged into the integration branch;
-- it belongs to the requested phase. In the local phase, never pick M1-00, M1-03b, M1-15, or M1-17, and never ask a task to meet a criterion marked *Cloud phase*.
+- it belongs to the requested phase. In the local phase, never pick a task whose `STATUS.md` phase is `cloud` alone (M1: 00, 03b, 15, 17; M2: 03, 16), and never ask a task to meet a criterion marked *Cloud phase*;
+- it is agent work. Never launch a decision task (M2-00): its answers come from the user, and you record them yourself. A task with operator or people steps (for example M2-17's tester sessions) is launched only for its agent part.
 
 Take up to the parallel-task count. Prefer tasks on different parallel tracks (README § Order). If two picked tasks will clearly edit the same files, run them in different batches. Show the user the batch, each task's budget and model, and why each is ready, before launching.
 
@@ -158,7 +159,7 @@ docker compose -p pc-accept down -v
 
 - Write `.task/compose.limits.yaml` (ignored by git) giving **every** service `deploy.resources.limits` (`cpus`, `memory`) and `mem_reservation`, sized so the whole stack fits the budget in § 3. Never run the stack without limits.
 - The stack runs on the `local` build target with the filesystem stores and no cloud service (local phase).
-- Run every task's acceptance script under `test/acceptance/<task>/` that is `done-local` or `done`, plus the M1-16 checks once they exist. Until `compose.yaml` exists (M1-01), skip this step and say so.
+- Run every task's acceptance script under `test/acceptance/<task>/` that is `done-local` or `done`, plus the milestone's acceptance checks once they exist (M1-16, M2-18). Until `compose.yaml` exists (M1-01), skip this step and say so. From M2 on, the local stack includes Postgres and the stand-in identity provider; it still uses no cloud service.
 - Report each script's result. A failure that a task's own scoped run did not catch goes back to that task as a new run.
 - Always tear the project down, even after a failure.
 

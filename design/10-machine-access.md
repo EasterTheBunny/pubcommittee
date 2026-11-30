@@ -58,7 +58,7 @@ Published per official version, and refreshed on a schedule for live data:
 | Briefs | Each delivered brief and office responses |
 | Moderation log | As published in [09](09-integrity-moderation-and-privacy.md) |
 
-Bulk exports exist so that no one needs to scrape. Each export states its as-of time and licence: official text is public domain, and platform-generated content is CC0 1.0 (decided in M1).
+Bulk exports exist so that no one needs to scrape. Each export states its as-of time and licence: official text is public domain, and platform-generated content is CC0 1.0 (decided in M1). Review items are exported per version as `review-items.<bill>.<version>.json` under CC BY 4.0, attributed to the per-bill pseudonym (M2-14); removed and withdrawn items keep their id, address, anchor, and state, with no text, pseudonym, or count. Any count in an export comes from the published batch, with the same "fewer than N".
 
 Export rules ([11](11-ai-security.md)):
 - Keyed by item, not by author. Authors appear under a per-bill pseudonym, so exports cannot be joined across bills by name.
@@ -70,6 +70,7 @@ Export rules ([11](11-ai-security.md)):
 - Clients can ask for everything since a point in time, so polling whole pages is never needed.
 - Counts appear in the feed only at batch boundaries, never per event ([11](11-ai-security.md)).
 - The feed emits removal events (moderation, withdrawal, account deletion) so copies can be updated.
+- Review item kinds (M2-09, M2-14): `thread`, `suggestion`, `comment` (a reply), `revision`, `stale`, `removed` (suggestions, comments, and threads), and `re-anchored`. Entries carry no user text and have stable ids, so a rerun adds nothing.
 
 ### Provenance in every response
 Each machine response carries the facts a person would see as labels, so an agent cannot quote without them:
