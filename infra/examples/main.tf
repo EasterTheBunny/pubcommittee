@@ -28,7 +28,7 @@ provider "google-beta" {
 }
 
 locals {
-  units = toset(["read-api", "admin-api", "job-ingest", "job-summarize", "job-exports"])
+  units = toset(["read-api", "admin-api", "job-ingest", "job-summarize", "job-exports", "write-api", "job-batcher", "job-notify"])
 }
 
 # One service account per unit. read-api gets read-only database access and no SQL or key roles.
@@ -45,6 +45,9 @@ module "sa" {
     "job-ingest"    = ["roles/datastore.user"]
     "job-summarize" = ["roles/datastore.user", "roles/aiplatform.user"]
     "job-exports"   = ["roles/datastore.viewer"]
+    "write-api"     = ["roles/datastore.user"]
+    "job-batcher"   = ["roles/datastore.user"]
+    "job-notify"    = ["roles/datastore.viewer"]
   }[each.key]
 }
 
@@ -67,7 +70,13 @@ module "documents" {
     module.sa["job-ingest"].member,
     module.sa["job-summarize"].member,
   ]
-  object_viewers = [module.sa["read-api"].member]
+  object_viewers = [
+    module.sa["read-api"].member,
+    module.sa["write-api"].member,
+    module.sa["job-notify"].member,
+  ]
+  # job-notify writes review events to the feed: create only.
+  object_creators = [module.sa["job-notify"].member]
 }
 
 module "exports" {
@@ -205,8 +214,9 @@ module "job_exports" {
 module "edge" {
   source = "../modules/gcp/firebase_hosting_edge"
 
-  project = var.project
-  site_id = "example-edge"
+  project       = var.project
+  site_id       = "example-edge"
+  custom_domain = var.api_domain
 
   rewrites = [{
     glob       = "/v1/**"
@@ -217,5 +227,155 @@ module "edge" {
   headers = [{
     glob          = "/v1/**"
     cache_control = var.edge_cache_control
+  }]
+}
+
+# M2: key ring and keys. IAM is per key; read-api and job-batcher get none.
+# A real dev stack adds a second instance (another key_ring_name) for the conformance suite.
+module "kms" {
+  source = "../modules/gcp/kms_keys"
+
+  project       = var.project
+  location      = var.region
+  key_ring_name = "example-ring"
+
+  key_access = {
+    "k-signal"     = { sign = [module.sa["write-api"].member] }
+    "k-reviewer"   = { sign = [module.sa["write-api"].member] }
+    "k-identity"   = { sign = [module.sa["write-api"].member] }
+    "k-author"     = { sign = [module.sa["write-api"].member] }
+    "k-rate"       = { sign = [module.sa["write-api"].member] }
+    "k-my-signals" = { encrypt_decrypt = [module.sa["write-api"].member], decrypt = [module.sa["job-notify"].member] }
+    "k-push"       = { encrypt_decrypt = [module.sa["write-api"].member], decrypt = [module.sa["job-notify"].member] }
+  }
+}
+
+# Secret shells only. The operator adds every value by hand; Neon is created by hand too.
+module "secrets" {
+  source = "../modules/gcp/secret"
+
+  project = var.project
+
+  secrets = {
+    "postgres-dsn" = { accessors = [
+      module.sa["write-api"].member,
+      module.sa["job-batcher"].member,
+      module.sa["job-notify"].member,
+    ] }
+    "google-client-secret" = { accessors = [module.sa["write-api"].member] }
+    "facebook-app-secret"  = { accessors = [module.sa["write-api"].member] }
+    "vapid-private-key"    = { accessors = [module.sa["job-notify"].member] }
+  }
+}
+
+# Units read secrets themselves by reference (workload identity), so secret_env is unused.
+module "write_api" {
+  source = "../modules/gcp/cloud_run_service"
+
+  project               = var.project
+  region                = var.region
+  name                  = "write-api"
+  image                 = var.images["write-api"]
+  service_account_email = module.sa["write-api"].email
+  container_port        = 8080
+  cpu                   = "1"
+  memory                = "512Mi"
+  max_instances         = 2
+  ingress               = "INGRESS_TRAFFIC_ALL"
+  allow_unauthenticated = true # public invoker: Firebase Hosting calls it without IAM
+  deletion_protection   = false
+
+  env = {
+    GCP_PROJECT              = var.project
+    GCS_BUCKET               = var.bucket_names["documents"]
+    WEB_ORIGIN               = var.web_origin
+    PUBLIC_URL               = "https://${var.account_domain}"
+    GOOGLE_CLIENT_ID         = "example-google-client-id"
+    FACEBOOK_APP_ID          = "example-facebook-app-id"
+    KMS_KEY_RING             = module.kms.key_ring_id
+    KMS_KEY_VERSION          = "1"
+    VAPID_PUBLIC_KEY         = "example-vapid-public-key"
+    GOOGLE_CLIENT_SECRET_REF = module.secrets.version_refs["google-client-secret"]
+    FACEBOOK_APP_SECRET_REF  = module.secrets.version_refs["facebook-app-secret"]
+    POSTGRES_DSN_SECRET_REF  = module.secrets.version_refs["postgres-dsn"]
+  }
+}
+
+module "job_batcher" {
+  source = "../modules/gcp/cloud_run_job"
+
+  project               = var.project
+  region                = var.region
+  name                  = "job-batcher"
+  image                 = var.images["job-batcher"]
+  service_account_email = module.sa["job-batcher"].email
+  cpu                   = "1"
+  memory                = "512Mi"
+  timeout_seconds       = 600
+  otlp_endpoint         = var.otlp_endpoint
+  deletion_protection   = false
+
+  env = {
+    GCP_PROJECT             = var.project
+    POSTGRES_DSN_SECRET_REF = module.secrets.version_refs["postgres-dsn"]
+  }
+
+  schedule = {
+    cron                  = var.batcher_schedule.cron
+    time_zone             = var.batcher_schedule.time_zone
+    service_account_email = module.sa_scheduler.email
+  }
+}
+
+module "job_notify" {
+  source = "../modules/gcp/cloud_run_job"
+
+  project               = var.project
+  region                = var.region
+  name                  = "job-notify"
+  image                 = var.images["job-notify"]
+  service_account_email = module.sa["job-notify"].email
+  cpu                   = "1"
+  memory                = "512Mi"
+  timeout_seconds       = 300
+  otlp_endpoint         = var.otlp_endpoint
+  deletion_protection   = false
+
+  env = {
+    GCP_PROJECT                  = var.project
+    GCS_BUCKET                   = var.bucket_names["documents"]
+    KMS_KEY_RING                 = module.kms.key_ring_id
+    KMS_KEY_VERSION              = "1"
+    VAPID_PUBLIC_KEY             = "example-vapid-public-key"
+    VAPID_SUBJECT                = "mailto:operator@example.invalid"
+    POSTGRES_DSN_SECRET_REF      = module.secrets.version_refs["postgres-dsn"]
+    VAPID_PRIVATE_KEY_SECRET_REF = module.secrets.version_refs["vapid-private-key"]
+  }
+
+  schedule = {
+    cron                  = var.notify_schedule.cron
+    time_zone             = var.notify_schedule.time_zone
+    service_account_email = module.sa_scheduler.email
+  }
+}
+
+# write-api edge: its own Hosting site on account.<domain>. Never cached: no-store.
+# Hosting forwards only the __session cookie to Cloud Run and rewrites time out at 60 s.
+module "edge_account" {
+  source = "../modules/gcp/firebase_hosting_edge"
+
+  project       = var.project
+  site_id       = "example-account-edge"
+  custom_domain = var.account_domain
+
+  rewrites = [{
+    glob       = "/**"
+    service_id = module.write_api.name
+    region     = var.region
+  }]
+
+  headers = [{
+    glob          = "/**"
+    cache_control = "private, no-store"
   }]
 }

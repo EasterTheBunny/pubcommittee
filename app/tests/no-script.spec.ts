@@ -26,9 +26,9 @@ test('without scripts: browse the catalog, open a bill, read every line, follow 
 });
 
 test('without scripts: placeholders open natively and name their milestone', async ({ page }) => {
-	await page.goto('/');
-	await page.getByText('Sign in').click();
-	await expect(page.getByText(/Coming in M2/)).toBeVisible();
+	await page.goto('/bills/us-119-hr-4127/v/rh');
+	await page.locator('[aria-label="Coming later"] summary').click();
+	await expect(page.getByText(/Coming in M1/).first()).toBeVisible();
 });
 
 test('without scripts: every part of an explanation is reachable, one open at a time', async ({

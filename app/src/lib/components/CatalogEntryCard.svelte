@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { billHref } from '#lib/links.ts';
 	import type { CatalogEntry } from '#lib/types.ts';
-	import PlaceholderLink from './PlaceholderLink.svelte';
+	import MarkupControls from './MarkupControls.svelte';
 
 	// One catalog entry. Only tracked bills link into the app; no bill text is shown here.
 	let { entry }: { entry: CatalogEntry } = $props();
@@ -68,8 +68,8 @@
 	{/if}
 
 	{#if !entry.tracked && entry.markup_status === 'eligible'}
-		<p class="mt-3">
-			<PlaceholderLink id="markup-decision">Ask for markup</PlaceholderLink>
+		<p class="mt-3 flex flex-wrap items-center gap-2" data-testid="markup-controls">
+			<MarkupControls id={entry.id} />
 		</p>
 	{/if}
 </article>

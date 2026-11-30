@@ -1,7 +1,8 @@
-# oapi-codegen settings for api/openapi.yaml. Regenerate with `sh api/generate.sh`, which supplies the output path.
+# oapi-codegen settings for api/openapi.yaml: models and the embedded spec, for every operation of both
+# services. The read-api server is generated from oapi-codegen-server.yaml. Regenerate with `sh api/generate.sh`,
+# which supplies the output path.
 package: apiv1
 generate:
-  std-http-server: true
   models: true
   client: false # read-api serves the spec; clients use the TypeScript types or their own
   embedded-spec: true

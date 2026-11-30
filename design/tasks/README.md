@@ -85,7 +85,7 @@ Scope and exit criteria: [MILESTONES § M2](../MILESTONES.md#m2--interactive-pro
 | # | Task | Depends on | Delivers |
 | --- | --- | --- | --- |
 | [M2-00](m2/00-decisions-and-prerequisites.md) | Decisions and prerequisites | — | Operator answers to the decisions M2 tasks cannot assume; domain, OAuth clients, VAPID keys |
-| [M2-01](m2/01-write-ports-and-domain.md) | Write ports and domain types | M1 | Account, session, review item, signal, moderation, role, notification, snapshot types; ports; `Keys` port; memory adapter; conformance suites |
+| [M2-01](m2/01-write-ports-and-domain.md) | Write ports and domain types | — (M1 done) | Account, session, review item, signal, moderation, role, notification, snapshot types; ports; `Keys` port; memory adapter; conformance suites |
 | [M2-02](m2/02-postgres-adapter.md) | Postgres adapter | 01 | `adapters/postgres`, migrations, Postgres in `compose.yaml`, conformance in CI |
 | [M2-03](m2/03-cloud-keys.md) | Cloud key adapter (cloud phase) | 01 | `adapters/kmsgcp`, key rotation procedure |
 | [M2-04](m2/04-api-contract-writes.md) | API contract for review and writes | 01 | `read-api` review routes and `write-api` routes in `api/openapi.yaml`; `content_class` `user`; generated types; contract tests |
@@ -93,6 +93,7 @@ Scope and exit criteria: [MILESTONES § M2](../MILESTONES.md#m2--interactive-pro
 | [M2-06](m2/06-review-items.md) | Line comments and suggested edits | 04, 05 | Persisted, anchored review items; stale state on new versions; `read-api` review routes |
 | [M2-07](m2/07-signals-and-markup-requests.md) | Support, bill-level signals, markup requests | 05, 06 | One private, withdrawable signal per person per item; markup requests with private reasons; own-signal list |
 | [M2-08](m2/08-batcher-and-published-counts.md) | `job-batcher` and published counts | 07 | Batched counts, "fewer than N", snapshots, brief eligibility, `Snapshots` read port |
+| [M2-08b](m2/08b-distinct-reviewers.md) | Distinct reviewers and share of reviewers (M2 follow-up) | 08, 11, 14 | Private per-bill reviewer record with no account link, distinct-reviewer totals per batch, shares on counts and the brief, suppressed with "fewer than N" |
 | [M2-09](m2/09-notifications.md) | Inbox and device notifications | 07, 08 | Inbox route, `job-notify`, `adapters/webpush`, content-free pushes, encrypted subscriptions |
 | [M2-10](m2/10-moderation-and-steward-actions.md) | Basic moderation and steward actions | 06 | Flag, remove with reason, public moderation log; mark well formed, wording fix, re-anchor; test role grants |
 | [M2-11](m2/11-brief-page.md) | Brief page from live data | 08 | Brief data route and a page that renders without scripts; no delivery |
@@ -103,6 +104,16 @@ Scope and exit criteria: [MILESTONES § M2](../MILESTONES.md#m2--interactive-pro
 | [M2-16](m2/16-infrastructure.md) | Infrastructure for writes (cloud phase) | 00, 02, 03, 05 | Domain, `write-api`, serverless Postgres, KMS, secrets, schedules for `job-batcher` and `job-notify` |
 | [M2-17](m2/17-testers-and-charter.md) | Tester sessions and draft charter | 15 | Session plan and rubric, tester findings, draft public charter, decided batch interval and N |
 | [M2-18](m2/18-acceptance.md) | M2 acceptance | all | Local gate and hosted gate in `staging`; evidence per exit criterion |
+| [M2-19](m2/19-walkthrough-fixes.md) | Operator walkthrough fixes (M2 follow-up) | 15, 17 | Sign-in for every seeded role, in-line suggested edits with a 3-line limit, suggestion threads, ownership call, controls by permission, visible feedback |
+| [M2-20](m2/20-bill-view-round-2.md) | Bill view round 2, toward the M0 demo (M2 follow-up) | 19 | Demo-style header with signal, version drop-down, share panel, clamped summary, "What changed"; in-line comments; section suggestions page; suggestions out of the text |
+| [M2-21](m2/21-collapse-comment-chains.md) | Collapse long comment chains (M2 follow-up) | 20 | Options tried on real bills, operator picks, built without scripts. Deferred to M3 (operator, 2026-11-29) |
+| [M2-22](m2/22-walkthrough-round-3.md) | Operator walkthrough round 3 (M2 follow-up) | 19, 20 | Feedback at the control, exact comment ranges, author withdraw rule, no owner flag, return after sign-in, phone indentation, header and sections tidy-up |
+| [M2-23](m2/23-oppose-reasons-and-riders.md) | Oppose reasons and rider tags on the Oppose (M2 follow-up) | 07, 08, 11, 22 | Reason tags on an Oppose, rider picks only with `unrelated-riders`, cleared on switch or withdraw, published with share of opposers, on the brief |
+| [M2-24](m2/24-walkthrough-round-4.md) | Operator walkthrough round 4 (M2 follow-up) | 19–23 | Exact-line suggested edits, free revision with notice, visible steward work, moderator queue links and undo windows, share popup, published counts and bar on the bill page |
+| [M2-25](m2/25-steward-history-and-notes.md) | Steward history and steward notes (M2 follow-up) | 10, 24 | Public steward history on each suggested edit, optional public steward note on each action, wording fix wording still private |
+| [M2-26](m2/26-walkthrough-round-5.md) | Operator walkthrough round 5 (M2 follow-up) | 24, 25 | Several stewards on one edit with a clear pending-fix rule, author decisions in the steward history, confirmation for every moderator action |
+| [M2-27](m2/27-single-session-cookie.md) | One `__session` cookie for write-api (M2-16 follow-up) | 05 | write-api behind Firebase Hosting; sign-in state server side |
+| [M2-28](m2/28-cloud-review-stores.md) | Cloud stores and wiring for review data (cloud phase, before 16) | 02, 03, 05, 10, 14 | Firestore review documents and snapshots; Postgres flags and moderator history; gcp wiring for every M2 unit |
 
 ### Phases
 
@@ -139,6 +150,14 @@ Parallel tracks once 01 lands: storage (02) and contract (04); then the write pa
 - **Counts only in batches.** No public count changes between batches or appears in a write's response.
 - **Machines read and people write.** No programmatic write path; generation never takes user content as input.
 - **Nothing private in the repository**, as in M1: placeholders for `<domain>`, project ids, and client ids; secrets only in Secret Manager.
+
+## M3 — Closed pilot (drafts)
+
+Drafted ahead of M3 planning; numbering is provisional.
+
+| Task | Title | Depends on | Delivers |
+| --- | --- | --- | --- |
+| [M3-01](m3/01-sponsors-and-votes.md) | Sponsors, co-sponsors, and official votes | M2 | Co-sponsors and recorded votes from BILLSTATUS, sponsor and vote popups, official counts notice, steward conflict check |
 
 ## Status and running tasks with agents
 

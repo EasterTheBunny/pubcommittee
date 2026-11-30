@@ -14,7 +14,7 @@ import (
 
 // Deps are what the two phases need.
 type Deps struct {
-	Ports data.PlatformPorts
+	Ports data.GenerationPorts
 	Gen   data.Generator
 	Cfg   Config
 	Now   func() time.Time

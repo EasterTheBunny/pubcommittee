@@ -15,7 +15,7 @@ variable "firestore_location" {
 
 variable "images" {
   type        = map(string)
-  description = "Image reference by unit name (read-api, admin-api, job-ingest, job-summarize, job-exports)."
+  description = "Image reference by unit name (read-api, admin-api, job-ingest, job-summarize, job-exports, write-api, job-batcher, job-notify)."
 }
 
 variable "bucket_names" {
@@ -59,4 +59,35 @@ variable "ingest_schedule" {
 variable "edge_cache_control" {
   type        = string
   description = "Cache-Control for public GETs at the API edge."
+}
+
+variable "api_domain" {
+  type        = string
+  description = "Custom domain of the read-api edge site (api.<domain>)."
+}
+
+variable "account_domain" {
+  type        = string
+  description = "Custom domain of the write-api edge site (account.<domain>)."
+}
+
+variable "web_origin" {
+  type        = string
+  description = "Origin of the web UI (https://<domain>), write-api WEB_ORIGIN."
+}
+
+variable "batcher_schedule" {
+  type = object({
+    cron      = string
+    time_zone = string
+  })
+  description = "Schedule for job-batcher."
+}
+
+variable "notify_schedule" {
+  type = object({
+    cron      = string
+    time_zone = string
+  })
+  description = "Schedule for job-notify."
 }

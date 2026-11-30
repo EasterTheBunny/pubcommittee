@@ -33,7 +33,7 @@ Provider prices and limits named here must be re-checked before commitment.
         │                                   │
         ▼                                   ▼
 ┌───────────────────────────┐   ┌───────────────────────────────────────────┐
-│ Firebase Hosting <domain> │   │ Firebase Hosting  api.<domain>            │
+│ Firebase Hosting <domain> │   │ Hosting: api.<domain>, account.<domain>   │
 │ SvelteKit UI on Cloud Run │   │ CDN for GET responses (cache by headers)  │
 │ server rendering + CDN    │   └──────┬──────────────────────────┬─────────┘
 │ no credentials, no cookies│          │ GET /v1/... (public)      │ /v1/... writes, /auth
@@ -41,7 +41,7 @@ Provider prices and limits named here must be re-checked before commitment.
              │ server-side GET   ┌──────────────┐          ┌──────────────┐
              └──────────────────►│ read-api     │          │ write-api    │
    browser: GET + credentialed   │ Go, Cloud Run│          │ Go, Cloud Run│
-   writes to api.<domain> ──────►│ read ports   │          │ write ports  │
+   writes to account.<domain> ──►│ read ports   │          │ write ports  │
                                  └──┬────────┬──┘          └─┬────┬────┬──┘
                                     ▼        ▼               ▼    ▼    ▼
                           ┌──────────────┐ ┌─────────────┐ ┌─────┐ ┌──────────┐ ┌─────┐
@@ -90,11 +90,12 @@ Every backend unit is a standalone container image ([Service packaging](#service
 - **Rendering:** SvelteKit server rendering on the host, plus prerendering for pages that never change (official version text by canonical address). Pages are complete HTML without scripts. In M1 nothing is prerendered: `adapter-node` renders every page on request from `read-api`, so the build needs no API.
 - **Configuration (M1-13):** `READ_API_URL` (server-side calls) and `PUBLIC_API_URL` (links and `303` redirects for `Accept: application/json`), read from `process.env`. The server keeps a short in-memory cache of `GET` responses, because every reader's requests reach `read-api` from the web host's one address and share its rate-limit allowance; each environment sets `RATE_LIMITS` for that address.
 - **Data:** server-side `GET` calls to `read-api`. No direct access to any store.
+- **Share links and cards (M2-12):** the host needs `ORIGIN` (or `PROTOCOL_HEADER` and `HOST_HEADER` behind a proxy) so `og:url` and `og:image` are absolute and use the right scheme. Review items have pages at `/threads/<id>` and `/suggestions/<id>`, mirroring the API. Every shareable address has a card image at `<address>/card.svg` (SVG until M4 adds a PNG converter; Facebook and X show no image until then), built from typed inputs that cannot carry user text; a removed or withdrawn item gets a generic card with `noindex`.
 - **Caching:** immutable version pages cache long at the host's CDN; pages showing review items use a short TTL with stale-while-revalidate, so comments appear within minutes without waking the backend on every view.
-- **Signed-in features:** run in the browser. Server-rendered pages are always the signed-out view; the browser then calls `write-api` with credentials for "my signals", composing, and supporting.
-- **Domains:** the UI at `<domain>` and the APIs at `api.<domain>`, under one registrable domain. That keeps the session cookie same-site, which browsers that block third-party cookies require.
-- **Cross-origin rules:** `write-api` allows credentialed CORS only from `https://<domain>` and checks `Origin` on every write. `read-api` allows any origin without credentials.
-- **What the web host never sees:** session cookies (they are host-only on `api.<domain>`), sign-in redirects, signals, or any backend credential.
+- **Signed-in features:** run in the browser. Server-rendered pages are always the signed-out view; the browser then calls `write-api` with credentials (`GET /v1/me` for the session and anti-forgery token, then JSON writes with `X-CSRF-Token`) for signed-in state, "my signals", composing, and supporting (M2-15). Without scripts, or when a call fails, every write and signed-in page is an HTML form page served by `write-api` (`/forms/<op>`, `/account`, `/account/signals`, `/account/inbox`, `/account/moderation`), reached by a plain link. A form post is translated into the contract's JSON request and dispatched through the same handlers, so every write barrier runs; the post's `Origin` must be the web host's or `write-api`'s own, and the answer redirects back to the app only on those origins. A new write route needs a row in `internal/writeapi/formtable.go` and an entry in `app/src/lib/write.ts`. These pages are HTML, not API, so they are not in `api/openapi.yaml`. Locally `scripts/local.sh` lifts `WRITE_API_LIMITS` for one user. The public-content warning (`review.PublicContentWarning`) is shown on every content form and in-page dialog; a test ties the app's copy to it. Controls by permission (M2-19): with scripts, after `GET /v1/me` and the ownership call (`POST /v1/me/owned`), the page shows only the controls the person may use (author-only, non-author, steward, moderator); without scripts every link stays and the form page refuses what the person may not do, except Withdraw and the moderator controls, which render only with scripts; without scripts those are on `write-api`'s My items page and `/account/moderation` (M2-24). Every control shows pressed and busy states in CSS and its result next to it; owned toggles carry `aria-pressed`, from `/v1/me/signals` with scripts or from the return address (`?item=<id>&written=<op>`) without. The app reads `suggestion_max_lines` from `write-api`'s public `GET /v1/me` (cached 60 s, 3 if unreachable). Review pages (bill, version, section, line, and section suggestions pages, `/suggestions/<id>`, `/threads/<id>`) cache for `REVIEW_PAGE_MAX_AGE` seconds (app server setting, default 20; M2-23); the service worker serves its copy only while it is younger than that age, older only when the network fails.
+- **Domains:** the UI at `<domain>`, `read-api` at `api.<domain>`, and `write-api` at `account.<domain>`, under one registrable domain. That keeps the session cookie same-site, which browsers that block third-party cookies require. The two APIs share path prefixes (`/v1/suggestions`, `/v1/threads`, `/v1/me`, …) and Firebase Hosting rewrites match paths, not methods, so each API has its own Hosting site and host (Decided (operator, 2026-11-29)). `dev` and `staging` add a label: `dev.<domain>`, `api.dev.<domain>`, `account.dev.<domain>`.
+- **Cross-origin rules:** `write-api` allows credentialed CORS only from `https://<domain>` (exactly the web origin, never a wildcard, `Vary: Origin`; preflight allows `GET, POST, PUT, DELETE` with `Content-Type, X-CSRF-Token`, max age 10 minutes) and checks `Origin` on every write; the app calls it from the browser for signed-in state and in-page writes (operator, 2026-11-28, reversing M2-05's no-CORS reading). Plain HTML forms served by `write-api` stay as the no-script path. `read-api` allows any origin without credentials.
+- **What the web host never sees:** session cookies (they are host-only on `account.<domain>`), sign-in redirects, signals, or any backend credential.
 
 ### Rendering option: static page structure (proposed, not scheduled)
 An option for a later milestone, recorded 2026-11-24 (operator). M1 keeps full server rendering. The goal: a reader sees the page structure at once, from the CDN, and only the bill data waits on cold starts.
@@ -154,7 +155,6 @@ Bill text lives here rather than in the document store because large bills excee
 | `briefs` | bill/week | Brief contents as delivered |
 | `ingest_state` | source/Congress | Ingest watermark and failed items to retry ([Bill source](#bill-source)) |
 | `generations` | task/bill/version/target/prompt/model | Status, pointer to the stored output, review state, steward edits ([AI-generated content](#ai-generated-content)) |
-| `sessions` | random id | Session record with expiry (time-to-live deletion) |
 | `rate_limits` | hashed key + window | Short-lived counters (time-to-live deletion) |
 
 In Firestore (`adapters/firestore`, M1-03b) every document stores `body`, the JSON of the domain record, plus the fields queries need: catalog `tracked`, `chamber`, `status`, `policy_area`, `markup_status`, `search_terms`; explanations `version_key`; selection policy `version`; moderation log `order_key`. M1 also uses `catalog`, `generations`, `moderation_log`, `moderation_log_seq` (one counter document) and `ingest_state`. Bill and catalog document ids are the escaped bill key with the number zero-padded to 10 digits, so id order is bill order. `search_terms` are lowercased and split into words; a keyword query uses one `array-contains` on the longest word and checks the other words in the adapter (no stemming, prefix match or ranking; enough for M1). The catalog filter and keyword query is `QueryCatalog` on the adapter until a port operation is added. Indexes are owned by the adapter in `internal/adapters/firestore/indexes/firestore.indexes.json` (`firestore.IndexesJSON()`), deployed by M1-15; whether they cover every query is confirmed against `dev` (stage C1).
@@ -172,12 +172,14 @@ Documents never store an account id. Authorship is stored two ways:
 | `signals` | `signal_key` (PK), `item_id`, `item_kind`, `value`, `tier_at_signal`, `created_day`, `withdrawn` | Exactly one signal per person per item, enforced by the primary key; exact aggregation for the batcher and auditor. Markup requests are stored here with `item_kind = markup_request` |
 | `my_signals` | `account_id`, `items_encrypted` | Lets a person list and withdraw their own signals; source of their notifications |
 | `roles` | `account_id`, `role`, `scope`, `granted_by`, `start`, `end` | Steward, moderator, office grants ([05](../design/05-roles-and-stewardship.md)) |
-| `snapshots` | `item_id`, `batch`, `published_count` | Record of what was published, for audit and consistent suppression |
+| `snapshots` | `item_kind`, `item_id`, `batch`, `published_count`, `suppressed`, `bill_id`, `brief_eligible`, `threshold`, `share_bp` | Record of what was published, for audit and consistent suppression; write-once per item and batch (migration 0002, M2-08). The same counts are also public documents (`fsdocs` locally) |
 | `push_subscriptions` | `id`, `account_id`, `endpoint_encrypted`, `keys_encrypted`, `created_day`, `last_ok_day` | One row per opted-in device. No item ids. Deleted on revoke, sign-out, or when the push service reports the subscription gone |
 | `notify_state` | `account_id`, `last_event_cursor`, `last_read_cursor` | Where each person's inbox and device notifications are up to |
 | `request_reasons` | `signal_key` (PK), `bill_id`, `reason`, `created_day` | Optional reason given with a markup request. No account id; shown to stewards without names; deleted with the request |
+| `reviewers` | `reviewer_key` (PK), `key_ver`, `bill_id`, `first_day` | One row per person per bill who took a review action; `reviewer_key = HMAC(k_reviewer, account_id ‖ bill_id)` under its own key `reviewer`, so it joins neither signals nor other bills; no account id (M2-08b, migration 0003) |
+| `sessions` | `id_hash` (SHA-256 of the cookie value), `account_id`, expiry | Session record with expiry. In SQL, not the document store, because the document store is public (M2-00); stored hashed, so a copy of the table cannot be replayed as cookies (M2-02) |
 
-`signal_key = HMAC(k_signal, account_id ‖ item_id)`. The table holds no account id, so a copy of the database alone shows totals but not who signalled. Checking or withdrawing a signal recomputes the key through the key service. `my_signals` is encrypted with a separate key so a person can still see their own list.
+`signal_key = HMAC(k_signal, account_id ‖ item_id)`. The table holds no account id, so a copy of the database alone shows totals but not who signalled. Checking or withdrawing a signal recomputes the key through the key service. `my_signals` is encrypted with a separate key so a person can still see their own list. The adapter encrypts `my_signals` and `push_subscriptions` itself through the `Keys` port, under the key names `my_signals` and `push` (M2-01). Every HMAC or encrypted column has a key-version column beside it (`*_key_ver`, `key_ver`), so keys can rotate; `roles.start_at` and `end_at` are `timestamptz` (M2-02). Rows in `my_signals`, `push_subscriptions`, `notify_state`, and `sessions` have no foreign key to `accounts`, so deleting an account is the service's job to clear them.
 
 Why signals are not in the document store: one-per-person uniqueness, frequent increments on popular items (document stores throttle sustained writes to a single document), and exact, reproducible totals for the audit all favor a relational table.
 
@@ -198,16 +200,21 @@ Ports are grouped by the boundary they sit behind. A service receives only the g
 | --- | --- | --- | --- |
 | Public read | `BillText` | Get immutable version text, sections, lines by anchor | `adapters/gcs` |
 | | `PublicDocs` | Read bills, explanations, threads, suggestions, issues, responses, moderation log, briefs | `adapters/firestore` |
-| | `Snapshots` | Read published count snapshots | `adapters/gcs` |
+| | `Snapshots` | Read published count snapshots (`ListBillSnapshots` for a bill's items) | `adapters/gcs`; `fsdocs` on the `local` target (M2-08) |
 | Public write | `ReviewItems` | Create and revise threads, comments, suggestions; flags; office responses | `adapters/firestore` |
 | | `Moderation` | Record actions and appeals in the public log | `adapters/firestore` |
 | Platform write | `PlatformDocs` | Write the public documents the platform itself changes: catalog entries and `tracked` (`bills`), `selection_policy` versions, `explanations`, `generations`, `ingest_state`; and `ApplyLogged(ctx, change, entry)`, which writes a change and its public log entry atomically or neither | `adapters/firestore` |
-| Private | `SignalLedger` | Set, withdraw, and check one signal per key; aggregate by item and day | `adapters/postgres` |
+| Private | `Signals` | Create, get, withdraw one signal per key; aggregate by item and day; list an item's signals for audit | `adapters/postgres` |
+| | `MySignals` | A person's own encrypted signal list | `adapters/postgres` |
+| | `RequestReasons` | Private reasons given with markup requests, by signal key | `adapters/postgres` |
 | | `Identities` | Look up or create an account by identity hash; link providers | `adapters/postgres` |
-| | `Accounts` | Tier, display name, roles, notification preference and device subscriptions | `adapters/postgres` |
+| | `Accounts` | Tier, display name, status | `adapters/postgres` |
+| | `Roles` | Steward, moderator, and office grants | `adapters/postgres` |
+| | `PushSubscriptions`, `NotifyStates` | Encrypted device subscriptions; inbox and notification cursors | `adapters/postgres` |
+| | `Sessions` | Create, read, expire sessions | `adapters/postgres` |
 | | `Keys` | HMAC and encrypt/decrypt by named key; keys never leave the adapter | `adapters/kmsgcp` |
-| Session and limits | `Sessions` | Create, read, expire sessions | `adapters/firestore` |
-| | `RateLimits` | Increment and check hashed counters with expiry | `adapters/firestore` |
+| | `SnapshotStore` | Write published count snapshots, once per item and batch (batcher only) | `adapters/postgres` |
+| Limits | `RateLimits` | Increment and check hashed counters with expiry | `adapters/firestore` |
 | Publishing | `Publisher` | Write immutable text, snapshots, exports, feeds | `adapters/gcs` |
 | | `Queue` | Enqueue tasks for the worker | `adapters/cloudtasks` |
 | Ingestion | `BillSource` | List changed bills since a watermark; fetch bill status and each text version's original XML | `adapters/govinfo` |
@@ -225,9 +232,25 @@ M1 notes (from M1-01):
 - `PlatformDocs` also has `PutBill`, `GetIngestState`, and `PutIngestState`. `ApplyLogged` takes a `Change`, which carries exactly one of a bill, catalog entry, policy, or explanation, plus a `LogEntry`.
 - `BillSource` declares `ListChanged(ctx, since, page)` in M1. Manual pulls ([M1-05](../design/tasks/m1/05-manual-bill-pull-and-storage.md)) pass an empty watermark.
 
+M2 notes (from M2-01):
+- Private and write ports live in `internal/data/write`, not `internal/data`, so a package-level dependency check proves `read-api` links none of them. What `read-api` serves stays in `internal/data`: the review types (`Thread`, `Comment`, `Suggestion`, `SuggestionRevision`, `CountSnapshot`, `ItemRef`, `Keyed`) and their readers `ReviewReader` and `Snapshots`, which join `PublicReadPorts` as `Reviews` and `Snapshots` and may be nil.
+- `ReviewItems`, `Flags`, and `SnapshotStore` are in `internal/data/write`. Flags allow one flag per reporter key and target; `SnapshotStore` is write-once per item and batch.
+- `Signals.Create` on an active key is `ErrConflict`; on a withdrawn key it reactivates the signal. `Aggregate` counts active signals created on or before `until`. `RequestReasons.Delete` is separate from `Signals.Withdraw`, so the service calls both. `Sessions` take `now` explicitly.
+- `Keys`: `HMAC(ctx, name, version, msg)` returns `data.Keyed{Version, Hex}`; `Encrypt`/`Decrypt` use `write.Sealed{Version, Data}`. Version 0 means current; M2 runs on version 1.
+- `LogEntry.ActorRole` is the stable public role id of the steward or moderator who took an action (M2-00); the operator holds the mapping to a person. `write.ModerationAction.LogEntry()` builds the public entry, recorded through `data.Moderation.Record`.
+- Review items (M2-06): stale is derived on read, never written. `read-api` compares an item's version with the latest through the stored M1-08 comparison (`internal/review.Stale`: changed or removed lines are stale, moved lines are not), plus the stored `Suggestion.Stale` mark; anchors are never rewritten. `Suggestion.State` (`visible`, `removed`, `withdrawn`; empty reads as visible) and `data.ModerationWithdrawn` were added. Authorship is `AuthorKey = HMAC(k_author, account_id)`; the per-bill pseudonym is derived from `HMAC(k_author, "pseudonym" ‖ account ‖ bill)`, so nothing stored links one person's bills. On the `memory` target `read-api` and `write-api` are separate processes and share no review items; the `local` target shares them through `fsdocs` on the data volume.
+- Steward history (M2-26): a steward action's log entry id includes the actor role id and the count of earlier steward actions on the edit; the author's wording-fix decision is a `steward` log entry with no role id (`StewardHistoryEntry.by_author`, `actor_role` optional).
+- Steward notes (M2-25): `data.Moderation` gains `GetLogEntry` and `SetNoteRemoved`; a log entry carries an optional `note` and `note_removed`; `read-api` adds `steward_actions` to `Suggestion` from the public log.
+- Moderation (M2-24): a private port `write.ModActions` (memwrite, fsflags; `adapters/postgres` in the cloud) records each moderator's actions for their history and undo; in the cloud it is `adapters/postgres` (table `mod_actions`, M2-28). `Suggestion.edited` marks a revision made after support or comments; `Flag.page` links the flagged item; notification kind `steward` tells an author of each steward action. `job-notify` finds steward events by scanning suggestions where the review store offers `AllSuggestions` (memory, fsdocs, firestore; `AllComments` too).
+- Signals (M2-07, M2-08): switching a bill signal is one atomic `Signals.Replace` (one upsert in Postgres). M2-08 replaced the earlier `Withdraw` then `Create`, because a batch read between them undercounts by one, a figure matching no real ledger state, and a wrong snapshot is permanent for the auditor. `Signals` also gains `ListItems` for the batcher. A `rider_tag` item id is `<bill id>:<section id>`, and the section must exist in the bill's latest stored version. M2-23: an Oppose with its reason tags (item kind `oppose_reason`, id `<bill>:<reason>`) and rider picks is one atomic `Signals.Apply(Change)` (one Postgres transaction); each tag row has its own signal key and no tier (tier 0), and the write-api finds the person's earlier tags from their encrypted own list to clear them. The batcher publishes each with `share_bp` of the published oppose count of the same batch, suppressed when either side is below N; orphan tags publish as suppressed.
+- Moderation and steward actions (M2-10): `write.ReviewItems` is split into `ReviewAuthoring` and `ReviewCuration` (`SetThreadState`, `SetStewardReview`, `SetAnchor`, `SetSuggestionState`). `data.Suggestion` gains `StewardReview` (`not-reviewed`, `well-formed`, `wording-fix-pending`) and `PendingFix` (`data.WordingFix`); an accepted fix becomes a new revision and keeps support. `write.Accounts.List` was added so a suspension can find a writer by recomputing author keys (linear in accounts; fine for invited testers). `write.GrantPublic` makes a grant's id its public role id (`moderator-1`), which is what `LogEntry.ActorRole` carries. A privileged action is logged first, with a log id derived from the action and day so a repeat that day is a no-op, then applied. A steward or moderator needs an active grant whose scope is the bill's jurisdiction. Removing a thread removes its root comment. `adapters/fsflags` (local only) implements `write.Flags` on the data directory; `memory` uses `memwrite`; the cloud `Flags` adapter is `adapters/postgres` (table `flags`, migration 0004; M2-28; operator, 2026-11-29): flags carry reporter keys and are seen only by moderators, so they stay out of the store `read-api` reads. Public review documents are in Firestore (M2-28): collections `review_threads`, `review_comments` (top level, so comment ids are global), `review_suggestions`, `review_revisions`, and `snapshots`; `body` is exempt from indexing; multi-document writes use transactions; no account id in any document.
+- Generation (M2-13 follow-up): `job-summarize` holds `data.GenerationPorts` (`BillText`, `Comparisons`, `Citations`, `Law`, `Generated`, `PlatformDocs`, `GeneratedStore`), built by `PlatformPorts.Generation()`; it has no review or snapshot port and embeds no group, which a reflection test checks. The export index entry of a review-items file is platform metadata; the file itself is labelled `user`.
+- Reviewers (M2-08b): `write.Reviewers` (`Record`, `Count`, `ListBills`, `ListForBill`) in `PrivatePorts`, with `memwrite`, Postgres, and a telemetry wrapper. `write-api` records the reviewer just before a thread, comment, suggestion, revision, or any signal `PUT`; a withdrawal never removes it, and no response changes. Markup requests are not review actions (operator, 2026-11-28); the `MARKUP_REQUESTS_COUNT` switch stays off. `job-batcher` publishes the total as item `<bill>:reviewers` (kind `bill_signal`) with the same threshold, counting reviewers first, and each count's share as `share_bp` (basis points, rounded half up) of the published total of the same batch; `share_bp` is absent when either side is suppressed, the total is 0, or the count exceeds the total. The denominator is all distinct reviewers up to the batch day (operator, 2026-11-28).
+- Telemetry wrappers for the write ports live in `internal/telemetry/writeports` (`WrapPrivate`, `WrapReviewPorts`), so `internal/telemetry` stays free of `internal/data/write`.
+
 ### Interface rules
 1. **Domain types only.** Ports take and return types from `internal/data` (`Anchor`, `Thread`, `SignalKey`, `Snapshot`). No vendor types (document references, timestamps, rows, SDK errors) cross a port.
-2. **Domain operations, not generic queries.** `SignalLedger.Set(ctx, key, item, value)` is an idempotent upsert; there is no `Query(sql)` or `Collection(name)`. Each adapter decides how to make the operation atomic.
+2. **Domain operations, not generic queries.** `Signals.Create(ctx, signal)` enforces one signal per key; there is no `Query(sql)` or `Collection(name)`. Each adapter decides how to make the operation atomic.
 3. **Typed errors.** Adapters wrap failures in `data.ErrNotFound`, `ErrConflict`, `ErrUnavailable`, `ErrRateLimited`, `ErrInvalid`; services check them with `errors.Is` and never inspect vendor error codes.
 4. **`context.Context` first.** Every operation takes a context for deadlines and cancellation.
 5. **Opaque cursors.** Pagination uses an opaque string the adapter owns.
@@ -238,23 +261,26 @@ M1 notes (from M1-01):
 Sketch:
 
 ```go
-// internal/data/signals.go
-type SignalLedger interface {
-	Set(ctx context.Context, key SignalKey, item ItemRef, v SignalValue, tier Tier) error
+// internal/data/write/signals.go
+type Signals interface {
+	Create(ctx context.Context, s Signal) error // ErrConflict if an active signal has the key
+	Get(ctx context.Context, key SignalKey) (Signal, error) // ErrNotFound if none
 	Withdraw(ctx context.Context, key SignalKey) error
-	Get(ctx context.Context, key SignalKey) (SignalValue, error) // ErrNotFound if none
 	// Aggregate returns exact totals for the batcher and auditor; never exposed to the read path.
-	Aggregate(ctx context.Context, item ItemRef, until Day) (Totals, error)
+	Aggregate(ctx context.Context, item data.ItemRef, until time.Time) (Totals, error)
+	ListForItem(ctx context.Context, item data.ItemRef, p data.Page) (data.Paged[Signal], error)
 }
 
-// internal/data/groups.go
+// internal/data/groups.go (M1 fields elided)
 type PublicReadPorts struct {
 	BillText   BillText
 	PublicDocs PublicDocs
+	Reviews    ReviewReader
 	Snapshots  Snapshots
 }
 
-// PlatformPorts are held by ingest, generation, exports, and admin-api; never by read-api or write-api.
+// PlatformPorts are held by ingest, exports, and admin-api; never by read-api or write-api.
+// Generation holds the narrower data.GenerationPorts (PlatformPorts.Generation()), with no review or snapshot port (M2-13 follow-up).
 type PlatformPorts struct {
 	PublicReadPorts
 	PlatformDocs PlatformDocs
@@ -262,16 +288,36 @@ type PlatformPorts struct {
 	Publisher    Publisher
 }
 
-type WritePorts struct {
-	PublicReadPorts
+// internal/data/write/groups.go
+// PrivatePorts sit behind the SQL and key boundary; never held by read-api.
+type PrivatePorts struct {
+	Accounts          Accounts
+	Identities        Identities
+	Sessions          Sessions
+	Roles             Roles
+	Signals           Signals
+	MySignals         MySignals
+	RequestReasons    RequestReasons
+	PushSubscriptions PushSubscriptions
+	NotifyStates      NotifyStates
+	Keys              Keys
+}
+
+// Ports is held by write-api.
+type Ports struct {
+	data.PublicReadPorts
+	PrivatePorts
 	ReviewItems ReviewItems
-	Signals     SignalLedger
-	Identities  Identities
-	Accounts    Accounts
-	Keys        Keys
-	Sessions    Sessions
-	RateLimits  RateLimits
-	Queue       Queue
+	Flags       Flags
+	Moderation  data.Moderation
+}
+
+// BatchPorts is held by job-batcher and job-notify.
+type BatchPorts struct {
+	PrivatePorts
+	Snapshots     data.Snapshots
+	SnapshotStore SnapshotStore
+	Feed          data.FeedReader
 }
 ```
 
@@ -304,11 +350,13 @@ Build: `CGO_ENABLED=0 go build -tags gcp -trimpath -ldflags="-s -w" ./cmd/write-
 | `internal/adapters/memory` | Every port | Process memory; seeded from the M0 mock data |
 | `internal/adapters/firestore` | `PublicDocs`, `ReviewItems`, `Moderation`, `PlatformDocs`, `Sessions`, `RateLimits` | Firestore |
 | `internal/adapters/gcs` | `BillText`, `Snapshots`, `Publisher` | Cloud Storage, through the JSON API client of `cloud.google.com/go/storage` (not gRPC; M1-00) |
-| `internal/adapters/postgres` | `SignalLedger`, `Identities`, `Accounts` | Any Postgres (Neon in production) |
-| `internal/adapters/kmsgcp` | `Keys` | Cloud KMS |
-| `internal/adapters/localkeys` | `Keys` | Keys from a local file; development only, excluded from `gcp` builds |
+| `internal/adapters/postgres` | Every port in `write.PrivatePorts` except `Keys`, and `SnapshotStore` | Any Postgres (Neon in production) |
+| `internal/adapters/memwrite` | Every port in `write.PrivatePorts` except `Keys`, plus `Flags` | Process memory (`memwrite.NewPrivatePorts(keys)`); local only, excluded from `gcp` builds and from `read-api` |
+| `internal/adapters/kmsgcp` | `write.Keys` | Cloud KMS (M2-03; linked by `write-api` and `job-notify` only, M2-28): one key ring per environment; MAC keys (`HMAC_SHA256`) `k-signal`, `k-reviewer`, `k-identity`, `k-author`, `k-rate`, all at the same version number (`Config.Version`, from non-secret configuration); symmetric keys `k-my-signals` and `k-push`, with the key name as additional authenticated data. Per-unit use: `write-api` signs with the MAC keys and encrypts and decrypts with both symmetric keys; `job-notify` only decrypts; `job-batcher` and `read-api` none. Rotation: add version N+1 on every MAC key and a new primary on each symmetric key, deploy with N+1, re-key signals from `my_signals` (later job), then disable N once no row is left at it; roll back by setting N again before that. Procedure in `internal/adapters/kmsgcp/AGENTS.md` |
+| `internal/adapters/localkeys` | `write.Keys` | Every key and version derived from one local secret of at least 32 bytes (HMAC-SHA256, AES-256-GCM); development only, excluded from `gcp` builds |
 | `internal/adapters/fsobject` | `BillText`, `Snapshots`, `Publisher` | Local filesystem, same paths as the bucket; write-once by hard-linking a synced temporary file to the final path (exclusive and atomic), atomic rename for replaceable files, content hash as `ETag`. Local only, excluded from `gcp` builds |
-| `internal/adapters/fsdocs` | `PublicDocs`, `ReviewItems`, `Moderation`, `PlatformDocs` | One JSON file per document on the local filesystem; atomic rename, one lock file (`<root>/.lock`) serializing writes and change-plus-log operations. The catalog has no index file: file names encode the bill key, and a page lists the directory and reads only its entries (about 10 ms for the first page of 15,000). Local only, excluded from `gcp` builds |
+| `internal/adapters/fsdocs` | `PublicDocs`, `ReviewReader`, `ReviewItems`, `Moderation`, `PlatformDocs` | One JSON file per document on the local filesystem; review items in `review_threads` and `review_suggestions`, one document each with comments or revisions embedded (M2-06); atomic rename, one lock file (`<root>/.lock`) serializing writes and change-plus-log operations. The catalog has no index file: file names encode the bill key, and a page lists the directory and reads only its entries (about 10 ms for the first page of 15,000). Local only, excluded from `gcp` builds |
+| `internal/adapters/fsflags` | `write.Flags` | One JSON document per flag in the data directory. Local only, excluded from `gcp` builds (M2-10) |
 | `internal/adapters/localauth` | Operator authentication for `admin-api` | A fixed fake operator. Local only, excluded from `gcp` builds |
 | `internal/adapters/cloudtasks` | `Queue` | Cloud Tasks |
 | `internal/adapters/claude` | `Generator` | Claude through the Anthropic Go SDK: the Google Cloud client (`googlecloud`) in `gcp` builds, the first-party client elsewhere |
@@ -324,7 +372,7 @@ Build: `CGO_ENABLED=0 go build -tags gcp -trimpath -ldflags="-s -w" ./cmd/write-
 Adding a backend means adding a package that implements one or more ports and passes their conformance tests. Candidates later: DynamoDB, S3-compatible storage, AWS KMS, Postgres-backed documents, SQLite.
 
 ### Conformance tests
-`internal/data/conformance` holds a test suite per port as exported functions (`conformance.SignalLedger(t, factory)`): uniqueness of signals, idempotent upserts, expiry of sessions, revision history, typed errors, cursor stability. Every adapter's tests call the suites for the ports it implements: in process for `memory`, on a temporary directory for `fsobject` and `fsdocs`, and against the service's emulator or a disposable container where one exists. Because the filesystem and cloud adapters pass the same suites, local runs are a faithful stand-in for the contract; what a suite cannot check (query and index limits, transaction size limits, IAM) is listed by the filesystem adapters and tested on the cloud adapters. An adapter that fails a suite cannot be wired into a service.
+`internal/data/conformance` holds a test suite per port as exported functions, and `internal/data/write/conformance` the same for the write and private ports (`conformance.Signals(t, factory)`): uniqueness of signals, idempotent upserts, expiry of sessions, revision history, typed errors, cursor stability. Every adapter's tests call the suites for the ports it implements: in process for `memory`, on a temporary directory for `fsobject` and `fsdocs`, and against the service's emulator or a disposable container where one exists. Because the filesystem and cloud adapters pass the same suites, local runs are a faithful stand-in for the contract; what a suite cannot check (query and index limits, transaction size limits, IAM) is listed by the filesystem adapters and tested on the cloud adapters. An adapter that fails a suite cannot be wired into a service.
 
 `adapters/gcs` conformance runs on the Cloud Storage stand-in `fsouza/fake-gcs-server` 1.56.1 (BSD-2-Clause), image `fsouza/fake-gcs-server@sha256:797ce226d62f947c009dc40246b30cfb456b8473d8241407f9d6f2c04e4d69ef` (M1-00, operator decision 2026-11-23: one image). Transient errors (503, connection reset) are tested in unit tests with an injected `http.RoundTripper`, which checks the client's retries and the `ErrUnavailable` mapping but not server behaviour. Google's `storage-testbench` is not used: it ignores list paging, its ETag does not follow content, and downloads omit `Cache-Control`. Neither stand-in checks IAM. Permissions, ETag format and change rules, read-after-write and listing consistency, concurrent creates under latency, the per-object write-rate limit, quotas, and bucket settings are tested against a dedicated test bucket in `dev` (stage C1), run by the operator.
 
@@ -425,7 +473,7 @@ Build: multi-stage Dockerfile. A Go builder stage with module and build caches c
 | UI, no-script, and installability tests | Playwright (image `mcr.microsoft.com/playwright:v1.65.1-noble`, which bundles Node 26, so tests drive an app running on Node 24 in another container; 2 workers within 1.5 GiB), with manifest and service-worker checks and an offline reload | One browser tool for all UI checks; Lighthouse dropped its PWA audits in version 12 |
 | Firestore emulator | Container image under the `emulator` profile in `compose.yaml` (cloud phase) | CI and every machine run the same emulator |
 | Firebase CLI | Cloud phase only, in the deployment repository's CI | Local runs never use Firebase Hosting |
-| Postgres | Not in `compose.yaml` until M2 | No SQL in M1 |
+| Postgres | PostgreSQL 17, official image pinned by digest, `postgres` service in `compose.yaml` (M2-02) | Profiles `app` and `postgres`; no SQL in M1 |
 | Bill DTD validation | `xmllint --dtdvalid` (`libxml2-utils`) in a CI container, against the official `bill.dtd` and `res.dtd` committed under `internal/billxml/testdata/dtd/` | Uses the official DTDs unchanged; Go has no DTD validator |
 | Secret scanning | GitHub secret scanning with push protection, plus the format-based pattern check in CI | See [What stays private](#what-stays-private) |
 
@@ -450,6 +498,7 @@ Open: whether a local pre-commit secret scanner is wanted beside CI scanning.
 - `GET /healthz` reports the process is alive. `GET /readyz` reports its adapters are configured and reachable. On Cloud Run the front end reserves some paths ending in `z` and answers them 404 itself, so these two are reached only from inside (probes, local runs); deploy smoke tests use an API route such as `/v1/bills?scope=catalog` (M1-17).
 - `GET /metrics` on a separate port (`$METRICS_PORT`, default `9464`) serves metrics for scraping ([Observability](#observability)). The metrics port is never routed publicly.
 - On `SIGTERM`, stop accepting requests, finish in-flight ones, and exit within 10 seconds.
+- `write-api` listens on host port `8082` locally. Its cloud wiring is `wiring_cloud.go` (`gcp || emulator`), which answers `errCloudPhase` until the cloud phase.
 - `read-api` reads `RATE_LIMITS` (form `text=600,live=300,bulk=120,discovery=600`, per minute per route class), `CLIENT_IP_HEADER`, and, on the `memory` target only, `SEED_FIXTURES=1` to load invented test fixtures.
 - Shared bootstrap lives in `internal/httpx`, so every service gets the same health, readiness, metrics, and shutdown behavior.
 
@@ -459,6 +508,7 @@ Open: whether a local pre-commit secret scanner is wanted beside CI scanning.
 - **Safe to overlap.** Two runs at once must not corrupt state: writes are keyed by window or version, and immutable paths are written once.
 - **Window from flags or environment,** defaulting to "now". `--dry-run` reports what would change without writing.
 - **No schedule inside the image.** The schedule belongs to the platform (Cloud Scheduler, cron, CronJob), so the same image runs on demand or on any cadence.
+- **`job-batcher` (M2-08).** Flags `--window`, `--dry-run`, and `--every` (local only, repeats for the local stack). Config `BATCH_INTERVAL` (1h, M2-00), `BATCH_THRESHOLD` (N = 5, M2-00), and `BRIEF_MINIMUM` (25, decided 2026-11-28, design 03 rule 6); M2-17 decides the final batch interval and N. A snapshot already written for a batch is kept and published again unchanged (the audit record wins); a window older than a published batch is refused with `ErrConflict`. A batch has no cross-store transaction, so a crash is repaired by rerunning. `gcp` and `emulator` wiring answers a sentinel error until the cloud phase.
 - **Cloud targets (M1-05).** On `gcp` and `emulator`, `job-ingest` pulls only from the live sources: `--source govinfo` is the default and `fixtures` is refused. `--publish-policy` is local-only; a cloud policy version is published through `admin-api`. The first `--law` run of a new release needs `--titles <list>|all`.
 
 ### Build targets
@@ -478,7 +528,7 @@ A target only includes the adapters a given service's wiring imports, so a `read
 A fully self-hosted durable deployment with no Google services needs production-grade adapters for the document and object stores outside Google Cloud; the filesystem adapters are for local use only. These fit the adapter model and are listed as candidates.
 
 ### Local run
-`compose.yaml` starts every backend HTTP service and an OpenTelemetry Collector on the `local` target, with one shared data volume (for example `./.local-data`, ignored by git) that every service and job mounts. From M2 it also starts Postgres. The Firestore emulator and Cloud Storage stand-in run only under the `emulator` profile (`docker compose --profile emulator`). The stand-in is `fsouza/fake-gcs-server` 1.56.1 (BSD-2-Clause), image `fsouza/fake-gcs-server@sha256:797ce226d62f947c009dc40246b30cfb456b8473d8241407f9d6f2c04e4d69ef`, started with `-scheme http -port 4443 -public-host <host>:4443 -external-url http://<host>:4443 -backend memory`; clients set `STORAGE_EMULATOR_HOST=<host>:4443`, and `adapters/gcs` has no code that differs from the `gcp` target. Without the host and URL flags, resumable uploads from another container fail. The Firestore emulator in that profile is Google's `google/cloud-sdk:emulators` image pinned as `google/cloud-sdk@sha256:7238e47ca03f43296f380010193eedd7ce7cac69efcae36ff7b0a75e0cd879e8` (operator decision 2026-11-24), started with `gcloud emulators firestore start --host-port=0.0.0.0:8080`; container port 8080, host port 8085, `FIRESTORE_EMULATOR_HOST=<host>:8080`. Under contention it aborts transactions after a lock timeout, which `ApplyLogged` reports as `ErrConflict`. The UI runs with `npm run dev` in `app/`, pointed at the local `read-api` and `write-api`. Jobs run on demand:
+`compose.yaml` starts every backend HTTP service and an OpenTelemetry Collector on the `local` target, with one shared data volume (for example `./.local-data`, ignored by git) that every service and job mounts. From M2 it also starts Postgres: the `postgres` service (profiles `app` and `postgres`), reached at `postgres:5432` inside the project and `127.0.0.1:15432` on the host, data in the `pg-data` volume, which `scripts/local.sh down` keeps. Migrations are embedded SQL in `adapters/postgres`, applied by `DB.Migrate` under an advisory lock when a service that links the adapter starts. The Firestore emulator and Cloud Storage stand-in run only under the `emulator` profile (`docker compose --profile emulator`). The stand-in is `fsouza/fake-gcs-server` 1.56.1 (BSD-2-Clause), image `fsouza/fake-gcs-server@sha256:797ce226d62f947c009dc40246b30cfb456b8473d8241407f9d6f2c04e4d69ef`, started with `-scheme http -port 4443 -public-host <host>:4443 -external-url http://<host>:4443 -backend memory`; clients set `STORAGE_EMULATOR_HOST=<host>:4443`, and `adapters/gcs` has no code that differs from the `gcp` target. Without the host and URL flags, resumable uploads from another container fail. The Firestore emulator in that profile is Google's `google/cloud-sdk:emulators` image pinned as `google/cloud-sdk@sha256:7238e47ca03f43296f380010193eedd7ce7cac69efcae36ff7b0a75e0cd879e8` (operator decision 2026-11-24), started with `gcloud emulators firestore start --host-port=0.0.0.0:8080`; container port 8080, host port 8085, `FIRESTORE_EMULATOR_HOST=<host>:8080`. Under contention it aborts transactions after a lock timeout, which `ApplyLogged` reports as `ErrConflict`. The UI runs with `npm run dev` in `app/`, pointed at the local `read-api` and `write-api`. Jobs run on demand:
 
 ```sh
 docker compose up read-api write-api worker
@@ -550,14 +600,17 @@ Scraping inside the instance is what makes this work with scale to zero: an exte
 
 ### Sign-in
 - **Providers:** Google and Facebook at launch ([08](../design/08-onboarding-and-verification.md)). No local passwords.
-- **Flow:** OAuth authorization code with PKCE, `state`, and `nonce`, handled by `write-api` on `api.<domain>`. The browser is redirected there and back; the web host is not involved. No third-party identity service holds user profiles.
-- **Scopes:** Google `openid` only, so no email or profile is returned. Facebook default `public_profile`, reading only `id`; the returned name is discarded.
+- **Flow:** OAuth authorization code with PKCE, `state`, and `nonce`, handled by `write-api` on `account.<domain>`. The browser is redirected there and back; the web host is not involved. No third-party identity service holds user profiles.
+- **Scopes:** Google `openid` only, so no email or profile is returned. Facebook default `public_profile`, reading only `id`; the returned name is discarded. Facebook's web login returns no nonce; only that provider (`write.NoncelessProvider`) may omit it, and the state, PKCE verifier, and the sign-in record bound to the `__session` cookie bind the callback (M2-05 cloud code, M2-27).
 - **Stored:** `HMAC(k_identity, provider ‖ subject)` mapped to an internal account id. The raw provider subject is not stored.
 - **US check:** country from the edge's location header or an in-memory lookup at sign-in. Only `us_at_signup = true` and the day are kept; the IP is never stored.
-- **Display name:** chosen by the person, pseudonymous by default.
+- **Display name:** chosen by the person, pseudonymous by default (a generated name such as "Quiet Heron 4821"; `PUT /v1/me` changes it).
+- **Local stand-in (M2-05):** `adapters/localidp` implements the `write.IdentityProvider` port with no network: single-use codes with PKCE S256, an account picker at `/standin/<provider>/authorize` on `write-api`, registered under both provider names (`google`, `facebook`) so the routes match the cloud ones. Local only, excluded from `gcp` builds.
+- **Test-user gate (M2):** `INVITES`, a list of `provider:subject` entries, becomes an allowlist of identity HMACs at start; raw subjects are not kept. An invite's roles are granted when its account is first created. Uninvited and suspended accounts are refused.
 
 ### Sessions
-- Opaque random id in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie, host-only on `api.<domain>`; server-side record with expiry. `Lax` is needed for the provider redirect to land signed in.
+- Opaque random id in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie named `__session`, host-only on `account.<domain>`. Firebase Hosting forwards only a cookie of that name to Cloud Run, so `write-api` sets no other cookie (Decided (operator, 2026-11-29); built in M2-27). Sign-in state (provider, state, nonce, PKCE verifier, return address) is a row in the private `sign_ins` table (10-minute expiry, keyed by the SHA-256 of a random value carried in `__session` while sign-in is in flight; port `write.SignIns`, used once by `DELETE ... RETURNING`). The row names the previous session by hash only (`write.SessionHash`), and a completed sign-in revokes it with `Sessions.DeleteByHash`; server-side record with expiry (30 days, `SESSION_TTL`), stored hashed in SQL. `Lax` is needed for the provider redirect to land signed in. Any instance can finish a sign-in, since its state is in SQL. `COOKIE_INSECURE=1` drops `Secure` for the local stack over plain HTTP only.
+- Barrier order on writes: a bearer token is refused on any route (`403 forbidden`), then `Origin`, session (`401`), suspended account (`403`), per-account rate limit (`429`), then the `X-CSRF-Token` header; `Origin` and token failures answer `403 barrier-refused` naming the barrier.
 - Every write checks the `Origin` header against `https://<domain>` and a per-session anti-forgery token. No bearer tokens, no API keys, no delegated write access ([10](../design/10-machine-access.md)).
 - Presence checks for signals (later milestone) use device-bound passkeys tied to the session account.
 
@@ -581,7 +634,7 @@ Scraping inside the instance is what makes this work with scale to zero: an exte
 Managed platforms log request IPs and headers by default, which would undo the inventory above.
 - Strip or truncate client IPs in backend request logs; never log cookies or request bodies.
 - Keep request logs for days, not months.
-- Rate limiting uses `HMAC(k_rate, ip ‖ day)` with time-to-live deletion, never raw IPs.
+- Rate limiting uses `HMAC(k_rate, ip ‖ day)` with time-to-live deletion, never raw IPs. `write-api` (M2-05) limits in process per instance with token buckets keyed by `HMAC(k_rate, class ‖ id ‖ day)`, where `id` is the account, or the hashed address for sign-in routes: write 60, read 300, auth 30 per minute, burst 10 (`WRITE_API_LIMITS`). That is one `Keys` call per request, so the cloud key adapter (M2-03) may need a short per-day cache. A key-service failure answers `503`.
 - The web host keeps its own request logs for the UI. They carry no identity (no session cookie reaches it), but whichever host is used has its retention and analytics settings reviewed against this inventory.
 
 ## Bill source
@@ -667,7 +720,7 @@ As built (M1-06, `internal/selection`):
 - Reason vocabulary: `committee-action:<hearing|markup|reported|discharged|floor|calendar>`, `topic:<name>:<subject|policy-area|title-only>`, `companion:<bill id>`, `administrator`, and `manual-pull` (local `--track`). A companion is a related bill marked identical or companion that is already tracked; it needs no committee action or topic but must be an allowed kind. A `title-only` reason is upgraded when indexing later confirms the topic.
 - Catalog entries gain `policy_version`, `tracked_since`, and `sponsor_party`. `sponsor_party` is stored only for the disclosure counts and is not served by `read-api`; the evaluator's input type has no sponsor fields, and a test fails if one is added.
 - The tracked-set breakdown is written to `exports/tracked-set-breakdown.json` by every pull and every `job-ingest --evaluate` run. No `read-api` route serves it yet.
-- At scale (cloud phase) the policy step needs a `PublicDocs.GetCatalogEntry` read; locally it pages through `ListCatalog` once per run, which does not scale to a whole Congress.
+- At scale (cloud phase) the policy step needs a `PublicDocs.GetCatalogEntry` read; locally it pages through `ListCatalog` once per run, which does not scale to a whole Congress. `write-api`'s markup-request eligibility check (M2-07) pages it the same way, once per request for a bill that is not tracked, so it needs the same read before the cloud phase.
 
 ### Public catalog
 - **Every catalog entry is public** through `read-api`, including bills that are not tracked.
@@ -800,6 +853,12 @@ Notifying "everyone who supported X" would need a stored list of who supported X
 
 The inbox (`GET /v1/me/notifications`) does the same join on request for the signed-in person, from their `last_read_cursor`, so it works with no device subscription at all.
 
+M2-09 notes:
+- `write-api` holds no `Publisher`, so `job-notify` first appends the review events to the feed (`notify.EmitReviewEvents`): for each suggestion that has a signal (`Signals.ListItems`) it writes `revision:<id>:r<n>` (only when `SuggestionRevision.Supported`), `stale:<id>:r<rev>`, and `removed:<id>`. The ids are stable, so a rerun adds nothing. M2-14 reuses these kinds and ids.
+- A person's own items are found by recomputing `HMAC(k_author, account)` at the stored key version and comparing it with each event's suggestion `AuthorKey`. Because events are emitted only for suggestions with a signal, the author of a suggestion nobody has signalled hears nothing yet, and replies to one's own thread produce no event; both wait on feed events for every review item (M2-14).
+- Ports: `write.Notifier` (`Send(ctx, sub) error`, `write.ErrSubscriptionGone`, fixed `write.PushPayload`) implemented by `adapters/webpush` and `adapters/fakenotify`; `write.ValidatePushEndpoint` accepts only `https` on a dotted public name with no IP literal and the default port. `webpush` refuses redirects and non-public addresses, treats an invalid endpoint or malformed keys as gone, and never logs the endpoint. `write-api` checks a 65-byte `p256dh` and a 16-byte `auth`, allows at most 10 devices per account, and starts a new subscription's cursor at the feed head. Sign-out does not delete a device (a session names none); the client unsubscribes its own device first (`app/src/lib/push.ts`).
+- Locally, `scripts/local.sh up` and `job job-notify` generate a development VAPID pair into `.local-data/vapid/` (`--init-vapid`), never committed. Only `job-notify` reads the private key; `write-api` reads the public key file, though locally the private file sits on the same mount.
+
 ### Web Push
 - **Subscribe.** The service worker subscribes using the VAPID public key from `GET /v1/push/public-key` and sends the subscription to `write-api`, which stores the endpoint and keys encrypted with a dedicated key.
 - **Payload.** Encrypted end to end (RFC 8291) and content-free: `{ "kind": "updates" }`. The service worker shows "You have updates on PubCommittee" and opens the inbox. The push service sees only that a message was sent to a device, and when.
@@ -841,27 +900,33 @@ Resources are cut by **freshness and boundary**, not by screen. A page that need
 | `GET /v1/bills/{bill}/v/{version}/citations?state=`, `.../citations/unresolved` | `read-api` | None | Short ([M1-07](../design/tasks/m1/07-us-code-and-citations.md)) |
 | `GET /v1/bills/{bill}/v/{version}/compare/{other}` | `read-api` | None | Immutable: base `version` against `other` ([M1-08](../design/tasks/m1/08-version-history-and-stale.md)) |
 | `GET /v1/bills/{bill}/v/{version}/explanations` | `read-api` | None | Short (stewards correct explanations). Each carries `line_from`, `line_to` and `provision_citation` (for example `16 U.S.C. 824a(f)`). The span is derived on read (`data.Section.ExplanationSpans`): the lines of the section whose citation links name the explanation's provision; failing that, the lines its stored anchors name (the section's lead-in left out when other lines are named); failing that, the whole section. `line_from`/`line_to` run from the first to the last of those lines. Model anchors are not the first source: in `staging` the explanations of one section all cited the section's shared amending lines, so pinning on them stacked every explanation over the same range (M1-10b). Sections that need no explanation (`data.Section.NeedsExplanation`) are left out, here and in the change-explanations export |
-| `GET /v1/bills/{bill}/v/{version}/review` | `read-api` | None | Short: threads and suggestions for that version |
-| `GET /v1/threads/{id}`, `GET /v1/suggestions/{id}` | `read-api` | None | Short |
+| `GET /v1/bills/{bill}/v/{version}/review` | `read-api` | None | Short: review index for that version |
+| `GET /v1/bills/{bill}/v/{version}/threads?section=&line=`, `.../suggestions?section=&line=&status=` | `read-api` | None | Short: threads and suggestions for that version |
+| `GET /v1/threads/{id}`, `.../comments`, `GET /v1/suggestions/{id}`, `.../revisions` | `read-api` | None | Short |
 | `GET /v1/issues`, `GET /v1/issues/{id}` | `read-api` | None | Short |
 | `GET /v1/briefs/{bill}` | `read-api` | None | Until next brief |
-| `GET /v1/snapshots/bills/{bill}` | `read-api` | None | Until next batch |
-| `GET /v1/moderation-log` | `read-api` | None | Short |
+| `GET /v1/snapshots/bills/{bill}`, `GET /v1/snapshots/items/{kind}/{id}` | `read-api` | None | Until next batch. Counts carry `batch`, `suppressed`, and `fewer_than` |
+| `GET /v1/moderation-log?subject=` | `read-api` | None | Short. Steward and moderator entries carry `actor_role` |
 | `GET /v1/feed`, `GET /v1/exports/{export}` | `read-api` | None | Until next batch |
 | `GET /v1`, `GET /v1/openapi.yaml` | `read-api` | None | Short |
 | `GET /auth/{provider}/start`, `GET /auth/{provider}/callback`, `POST /auth/signout` | `write-api` | Session created here | Never |
-| `GET /v1/me`, `GET /v1/me/signals` (includes markup requests) | `write-api` | Session cookie | Never |
+| `GET /v1/me` (session, `csrf_token`, display name; `suggestion_max_lines` signed in or out), `PUT /v1/me`, `GET /v1/me/signals` (includes markup requests) | `write-api` | Session cookie | Never |
+| `POST /v1/flags` answers 403 on the caller's own comment, thread, or suggested edit (M2-23) | `write-api` | Session cookie | Never |
+| `GET /v1/suggestions/{id}/wording-fix` (the pending fix, author only), `GET /v1/moderator/actions` (the moderator's own history), `POST /v1/moderator/actions/{id}/undo` (with a reason, inside the undo window; M2-24) | `write-api` | Session cookie | Never |
+| `POST /v1/me/owned` (which of the given items are the caller's, and whether the author may withdraw each (`withdrawable`); Origin and anti-forgery token, read budget, stores nothing) | `write-api` | Session cookie | Never |
 | `GET /v1/me/notifications`, `POST /v1/me/notifications/read` | `write-api` | Session cookie | Never |
-| `GET /v1/push/public-key` | `write-api` | None | Long (the VAPID public key) |
+| `GET /v1/push/public-key` | `write-api` | None | Never, like every `write-api` route (M2-04); the key is small and fetched once per subscription |
 | `PUT /v1/me/push-subscriptions`, `DELETE /v1/me/push-subscriptions/{id}` | `write-api` | Session, Origin, anti-forgery token | Never |
-| `POST /v1/threads`, `POST /v1/threads/{id}/comments` | `write-api` | Session, Origin, anti-forgery token | Never |
-| `POST /v1/suggestions`, `POST /v1/suggestions/{id}/revisions` | `write-api` | Same | Never |
-| `PUT /v1/signals/{item}`, `DELETE /v1/signals/{item}` | `write-api` | Same | Never |
+| `POST /v1/threads`, `POST /v1/threads/{id}/comments`, `DELETE /v1/comments/{id}` | `write-api` | Session, Origin, anti-forgery token | Never |
+| `POST /v1/suggestions` (at most `SUGGESTION_MAX_LINES` lines, default 3, 0 no limit, stewards exempt), `POST /v1/suggestions/{id}/revisions`, `DELETE /v1/suggestions/{id}` (withdraw; 409 while another person's support or comment exists), `POST /v1/suggestions/{id}/wording-fix` (author's decision), `POST /v1/suggestions/{id}/comments` (the suggestion's thread `ts-<suggestion id>`; `Thread.suggestion_id`) | `write-api` | Same | Never |
+| `PUT /v1/signals/{kind}/{id}`, `DELETE /v1/signals/{kind}/{id}` | `write-api` | Same | Never. `kind` is `support` or `bill_signal`; an Oppose `bill_signal` carries `reasons` and `rider_sections` (the person's whole set; M2-23) |
 | `PUT /v1/markup-requests/{bill}` (optional reason), `DELETE /v1/markup-requests/{bill}` | `write-api` | Same; bill must be `eligible` | Never |
-| `GET /v1/steward/markup-queue`, `POST /v1/steward/nominations`, `POST /v1/steward/markup-decisions`, `POST /v1/steward/markup-decisions/{id}/signoff` | `write-api` | Same; steward or office role; second sign-off from another party | Never |
-| `POST /v1/flags`, `PUT /v1/responses/{suggestion}` | `write-api` | Same; responses need an office role | Never |
+| `POST /v1/flags` | `write-api` | Same | Never |
+| `POST /v1/steward/suggestions/{id}/actions` (mark well formed, wording fix, re-anchor) | `write-api` | Same; steward test grant (M2) | Never |
+| `GET /v1/moderator/flags`, `POST /v1/moderator/flags/{id}/dismissal`, `POST /v1/moderator/removals`, `POST /v1/moderator/suspensions` | `write-api` | Same; moderator test grant (M2) | Never |
+| M3, not yet in the spec: `GET /v1/steward/markup-queue`, `POST /v1/steward/nominations`, `POST /v1/steward/markup-decisions`, `.../{id}/signoff`, `PUT /v1/responses/{suggestion}` | `write-api` | Steward or office role; second sign-off from another party | Never |
 
-`PUT` and `DELETE` on signals make set and withdraw idempotent, matching `SignalLedger`. The paths above are a starting outline; `api/openapi.yaml` is authoritative once written.
+`PUT` and `DELETE` on signals are idempotent (M2-04). A repeated `PUT` with the same value answers `200` with the same body; a `PUT` with a different value on a bill replaces the earlier one (the handler does `Get`, then `Withdraw` and `Create`, since `Signals.Create` answers `ErrConflict` on an active key and reactivates a withdrawn one). `DELETE` answers `204` whether or not a signal existed. A lost race is resolved by the handler, never answered `409`; `409` means a closed review or a bill not eligible for markup. The paths above are a starting outline; `api/openapi.yaml` is authoritative once written.
 
 Path parameters: `{version}` is the lower-case version code (for example `eh`) or `latest` (M1-05b; until then it was the 1-based position, which a version inserted mid-list renumbered). Versions are listed in legislative stage order by the code's rank for the bill's origin chamber (`data.VersionRank`: the origin chamber's stages, then the other chamber's, then the amendment exchange), never by date. A referral version (`rfs`, `rfh`) whose text equals the version before it is collapsed: it is not listed, compared, exported, or generated for, its original stays stored byte for byte, `bills/{bill}/referrals.json` (replaceable, written by the ingest `referrals` step) records it, the version it collapsed into carries a `referrals` note, and its code address answers `308` to that version, in either segment of a comparison. `{range}` is `12` or `12-13`, inclusive, the same form as the UI fragment `#s4-l12-13`. A block has no syntax of its own: each line carries `block_to`, and the block is the range `n-block_to`. `markup-decisions` routes are not yet in the spec.
 
@@ -870,10 +935,10 @@ Cache classes (M1-10): immutable `public, max-age=31536000, immutable`; short `p
 ### Conventions
 - **Versioning.** Major version in the path (`/v1`). Additive changes do not bump it. A new major version runs beside the old one for a published period ([10](../design/10-machine-access.md)).
 - **Representation.** Plain JSON, `snake_case` fields, UTC timestamps in RFC 3339 (public timestamps coarsened to the day where [11](../design/11-ai-security.md) requires). No envelope; collections return `{ "items": [...], "next": "<cursor>" }`.
-- **Provenance on every record.** `version`, `as_of`, `provenance`, and `content_class` (`official`, `platform`, `user`) on each record that carries text ([10](../design/10-machine-access.md#instruction-injection)).
+- **Provenance on every record.** `version`, `as_of`, `provenance`, and `content_class` (`official`, `platform`, `user`) on each record that carries text ([10](../design/10-machine-access.md#instruction-injection)). User-written records use the `UserMeta`/`UserText` schemas, the only ones that allow `user`, with provenance `user-written`; summary and preview fields never allow it, and request bodies declare `x-input` and `x-content-class` (M2-04).
 - **Pagination.** Opaque cursors from the adapter, passed as `?cursor=`. No offsets.
 - **Caching.** Strong `ETag` on every `GET`, with `If-None-Match` returning `304`. `Cache-Control` per resource as in the table; `immutable` for official text. Credentialed responses are `private, no-store`.
-- **Errors.** RFC 9457 problem details (`application/problem+json`) with a stable `type` per typed data error, in the path form `/problems/<name>` (`not-found`, `conflict`, `invalid`, `rate-limited`, `unavailable`). No stack traces or vendor errors.
+- **Errors.** RFC 9457 problem details (`application/problem+json`) with a stable `type` per typed data error, in the path form `/problems/<name>` (`not-found`, `conflict`, `invalid`, `rate-limited`, `unavailable`; from M2 `unauthorized`, `forbidden`, and `barrier-refused`, which names the failed write barrier in a `barrier` field). No stack traces or vendor errors.
 - **Rate limits.** `429` with `Retry-After`; published limits per route class, as ranges. `read-api` limits in memory per instance, keyed on `HMAC(k_rate, ip ‖ day)` that never leaves memory; it holds no storage port for limits. The address is the last `X-Forwarded-For` entry (`CLIENT_IP_HEADER`), which Google's front end appends, so a caller cannot forge it. Measured in `dev` (2026-11-26): a direct caller gets its own limit; behind Firebase Hosting the last entry is the Hosting node, and one client spread over many connections is not limited per reader (3,000 of 3,000 requests passed). There, load is bounded by `max_instances` and the CDN, not the limiter. Per-reader edge limits are M2 (Open decisions).
 - **Public log.** Entries store the day only, like every public timestamp, plus a write sequence assigned by the store; the log lists later days first and, within a day, the last written first, across all entry kinds.
 - **Feed.** `GET /v1/feed?since=<RFC 3339>` in the collection convention; entries carry type, day-granular time, and canonical address. `since` is day-granular (entries whose day is on or after the day of `since`), so clients de-duplicate by entry id. An entry's `updated` is the UTC day it joined the feed, not the source event's time, so a late run never stamps entries before a client's last `since`. Titles come from templates and never repeat source or administrator text.
@@ -912,7 +977,7 @@ Implements [platform administration](../design/05-roles-and-stewardship.md#platf
 - **Roster changes are public.** Granting or removing administrator access is a privileged action (principle 4), so every roster change is written to the public log before it takes effect ([Roster log](#roster-log)). The list of who can act is therefore reconstructible from the public log, while principals stay private.
 - **Attribution.** `admin-api` maps the caller's verified Google identity to an operator id and refuses anyone not on the list. The public log records the operator id and public name, never the principal. Every mutating call requires a reason.
 - **Separate from product accounts.** Administrator identities never appear in `accounts` or `roles`. An administrator who also takes part as a reviewer signs in through the product like anyone else, with no added standing.
-- **Least privilege.** `admin-api` holds `PlatformPorts`, `Queue`, and `Generator`, but never calls `SignalLedger` aggregate or reads `request_reasons`; a dependency rule keeps those operations out of its wiring.
+- **Least privilege.** `admin-api` holds `PlatformPorts`, `Queue`, and `Generator`, but never calls `Signals.Aggregate` or reads `request_reasons`; a dependency rule keeps those operations out of its wiring.
 
 ### Actions
 
@@ -923,7 +988,7 @@ Implements [platform administration](../design/05-roles-and-stewardship.md#platf
 | Re-ingest or re-parse | `POST /admin/v1/bills/{bill}/reingest`, `POST /admin/v1/bills/{bill}/v/{version}/reparse` | New fetch is checked against the stored SHA-256; a re-parse writes a new parser version beside the old one |
 | Regenerate | `POST /admin/v1/generations` (task, bill, version) | Submits generation tasks under a new key; outputs go to steward review |
 | Publish policy | `POST /admin/v1/selection-policy` | Writes the next immutable `selection_policy` version |
-| Product roles | `POST /admin/v1/roles`, `DELETE /admin/v1/roles/{id}` | Grants and revokes steward, moderator, and office roles; steward and office grants record their verification. Administrator access is not grantable here |
+| Product roles | `POST /admin/v1/roles`, `DELETE /admin/v1/roles/{id}` | Grants and revokes steward, moderator, and office roles; steward and office grants record their verification. Administrator access is not grantable here. Through the `RoleBook` port (M2-10), with public log kinds `role-granted` and `role-revoked` and no identity in the log; a revoke is logged first, a grant is made first and compensated by a revoke if logging fails. No target wires a `RoleBook` yet, so the routes answer `503` (open: how an operator names the person) |
 | Failures | `GET /admin/v1/ingest/failures`, `GET /admin/v1/jobs` | Watermarks, retries, last runs |
 | Operator roster | `POST /admin/v1/operators/roster` | Called only by the environment's deploy service account during a deploy, never by `pubctl`. Writes one public log entry per roster change ([Roster log](#roster-log)) |
 
@@ -983,6 +1048,8 @@ The caller is the environment's deploy service account. It is `admin-api`'s only
 | Summarize | After ingest, for tracked bills only; then on a short interval until its batches finish | Object store text and cited provisions, `generations` | Batch submissions; stored outputs, `generations`, steward review queue |
 
 ## Hosting
+
+`write-api` behind Firebase Hosting (M2-16): only the `__session` cookie reaches Cloud Run, rewrites time out after 60 s, and the `account.<domain>` site sets `Cache-Control: private, no-store` on every path. Infrastructure modules added in M2: `kms_keys` (one ring, MAC and encryption keys, per-key grants, never deleted) and `secret` (empty secrets with per-secret accessors; values added by the operator). Neon is outside OpenTofu.
 
 | Need | Chosen | Alternative (future adapters) |
 | --- | --- | --- |
@@ -1098,8 +1165,11 @@ Rules:
 
 ## Open decisions
 - **Per-reader rate limits at the edge (M2):** Firebase Hosting gives read-api no unforgeable reader address (the reader is the second-last `X-Forwarded-For` entry, which a direct caller can forge), so edge readers are not limited one by one. Planned (operator, 2026-11-26): an external HTTPS load balancer with Cloud Armor rate limiting in front of read-api, which limits by client address before traffic reaches Cloud Run; it adds a monthly cost and replaces or sits beside the Hosting edge.
-- **Domain name** for `<domain>` and `api.<domain>`; required before M2 sign-in.
+  - **Decided (operator, 2026-11-29):** after M2. M2-16 adds no load balancer or Cloud Armor; `read-api` keeps its own limits.
+- **Domain name** for `<domain>`, `api.<domain>`, and `account.<domain>`; required before M2 sign-in.
+  - **Decided (operator, 2026-11-29):** chosen; the name is configuration in the deployment repository, and this repository keeps `<domain>`.
 - **Serverless Postgres vendor**, and whether its resume latency is acceptable for sign-in.
+  - **Decided (operator, 2026-11-29):** Neon (scales to zero). Region `aws-us-east-2` (Neon has no Google Cloud regions; about 10 to 15 ms from `us-central1`), direct endpoint rather than the pooler, since each unit applies migrations at start. Resume latency on the first sign-in after idle is measured in `dev` by [M2-16](../design/tasks/m2/16-infrastructure.md).
 - **Sessions in the document store or SQL:** the document store avoids a SQL resume on every signed-in request.
   - **Decided (operator, 2026-11-28):** SQL. The document store is public and readable by `read-api`; sessions stay in private Postgres beside the accounts.
 - **Batch interval**, shared with [11](../design/11-ai-security.md).

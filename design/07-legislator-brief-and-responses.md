@@ -19,11 +19,11 @@ This is the product's core output. Each legislator's office receives a short per
 
 ## Brief structure
 
-1. **Header** — bill, official version the brief is based on, reporting period, total reviewers.
+1. **Header** — bill, official version the brief is based on, reporting period, total reviewers (published as a count with "fewer than N", M2-08b). Shares are taken of all distinct reviewers of the bill up to the batch, not only those within the reporting period (operator, 2026-11-28).
 2. **Bill-level signal**
    - Support and opposition counts, raw and as share of reviewers.
-   - Share of opposition citing *too complex*, *unrelated riders*, *disagree with policy*.
-   - Sections most often tagged as riders, with any steward context note.
+   - Share of opposition citing *too complex*, *unrelated riders*, *disagree with policy* (`oppose_reasons`, share of the published oppose count, M2-23).
+   - Sections most often tagged as riders, with any steward context note. A section whose rider-tag count is below the threshold is still listed, shown as "fewer than N" (operator, 2026-11-28).
 3. **Competing bills** — if the bill belongs to an issue, the alternatives with their counts and the neutral comparison ([04](04-bill-lineage-and-competing-bills.md)).
 4. **Suggested edits** — brief-eligible items, grouped by section, ranked by support.
 5. **Integrity disclosures** — spikes, referral surges, coverage and turnout notes ([09](09-integrity-moderation-and-privacy.md)).
@@ -109,6 +109,6 @@ Offices may mark each item:
 
 - Which offices receive a given bill's brief: every member, sponsors and committee members, or opt-in?
 - What makes a busy office answer? Options: public responsiveness records, press partnerships, local media digests.
-- Should the brief include line comments that raise concerns on the same lines as a suggestion (support-only blind spot)?
+- ~~Should the brief include line comments that raise concerns on the same lines as a suggestion (support-only blind spot)?~~ Decided (operator, 2026-11-28): yes. Each suggestion carries a top concern: the root comment of the most active visible line-comment thread on the same section, quoted and labelled as user text (ties go to the lowest id).
 - Which export formats do drafting offices actually use? To be learned from pilot offices.
 - How much lead time is needed before markup and floor votes, and how reliable are schedule sources?

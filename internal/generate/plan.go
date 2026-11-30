@@ -69,7 +69,7 @@ type requestChange struct {
 // version, nil for the first. Citations and comparisons come from the ports;
 // ones that are not stored simply yield no tasks of their kind, with a note.
 func PlanVersion(
-	ctx context.Context, p data.PlatformPorts, ver data.OfficialVersion, prev *data.OfficialVersion, cfg Config,
+	ctx context.Context, p data.GenerationPorts, ver data.OfficialVersion, prev *data.OfficialVersion, cfg Config,
 ) (tasks []Task, notes []string, err error) {
 	b := builder{cfg: cfg, ver: ver}
 	t, err := b.summary(ctx, p)
@@ -123,7 +123,7 @@ func (b builder) task(name, target, source string, req request, gc data.GenConte
 // summary plans the bill summary. The model is not given the existing-law texts, but it names the provisions the
 // bill amends, so the context lists the provisions of the stored citation set (ids only, no text) for the check
 // that a cited provision exists; their texts never count as support for a fact.
-func (b builder) summary(ctx context.Context, p data.PlatformPorts) (Task, error) {
+func (b builder) summary(ctx context.Context, p data.GenerationPorts) (Task, error) {
 	gc := data.GenContext{Lines: map[string]string{}}
 	lineMap(b.ver, "", gc.Lines)
 	if set, note, err := citationSet(ctx, p, b.ver.Ref); err == nil && note == "" {
@@ -137,7 +137,7 @@ func (b builder) summary(ctx context.Context, p data.PlatformPorts) (Task, error
 }
 
 func (b builder) changes(
-	ctx context.Context, p data.PlatformPorts, prev data.OfficialVersion,
+	ctx context.Context, p data.GenerationPorts, prev data.OfficialVersion,
 ) ([]Task, []string, error) {
 	if p.Comparisons == nil {
 		return nil, []string{"version change summary skipped: no comparison store"}, nil
@@ -191,7 +191,7 @@ func spanAnchors(prefix string, section []string, from, to int) []string {
 
 // explanations plans one task per (section, resolved provision) and one
 // bill-only task per section with no resolved citation.
-func (b builder) explanations(ctx context.Context, p data.PlatformPorts) ([]Task, []string, error) {
+func (b builder) explanations(ctx context.Context, p data.GenerationPorts) ([]Task, []string, error) {
 	set, note, err := citationSet(ctx, p, b.ver.Ref)
 	if err != nil || note != "" {
 		if note != "" {
@@ -270,7 +270,7 @@ func (b builder) freestanding(cited map[string]bool) ([]Task, error) {
 // explanations both need the set.
 const noteNoCitations = "explanations skipped: "
 
-func citationSet(ctx context.Context, p data.PlatformPorts, v data.VersionRef) (data.CitationSet, string, error) {
+func citationSet(ctx context.Context, p data.GenerationPorts, v data.VersionRef) (data.CitationSet, string, error) {
 	if p.Citations == nil || p.Law == nil {
 		return data.CitationSet{}, noteNoCitations + "no citation store", nil
 	}

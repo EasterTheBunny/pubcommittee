@@ -152,6 +152,11 @@ The two comparisons must be **visually distinct** so readers never confuse an ex
 | Bill against law | Bill section vs. the provisions it touches | Explanation: current provision text, what changes, why it matters; optional unofficial preview. Shown directly above the lines it explains, naming the provision it changes, as one control per part that has content; one part is open at a time and pushes the text down. Readable without scripts (M1 operator feedback) |
 | Citizen edit against bill | Suggested edit vs. bill lines | Literal side-by-side: deletions struck, insertions marked (rendered by [03](03-review-features-and-support.md)) |
 
+### Sponsors and official votes
+- The header shows the sponsor only. A "Sponsor info" control opens a popup with the sponsor and co-sponsors (party, state, date joined, original, withdrawn), each linked to `congress.gov` (operator, 2026-11-29).
+- When the House or Senate records a vote that moves the bill forward, the bill shows it: chamber, date, question, result, totals, and roll-call number, linked to the official roll call. Votes open in a popup from the header and from the bill-level signal card; no per-member list (operator, 2026-11-29).
+- A notice beside votes and the signal card says PubCommittee's support and oppose are reviewers' signals, not official votes, and points to `congress.gov` for official counts (operator, 2026-11-29). Planned in [M3-01](tasks/m3/01-sponsors-and-votes.md).
+
 ### Auto-generated text
 Summaries and change explanations written without a steward are labelled auto-generated and carry their tested accuracy: 75–85% against the whole bill text, measured in M1 from operator grading of a hard sample ([accuracy report](../test/accuracy/report.md)). The note links to the lines the text describes, so a reader can check it. A version whose text repeats the previous one says so instead of carrying a generated change summary.
 

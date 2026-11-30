@@ -4,6 +4,7 @@ import {
 	TEXT_LIMIT,
 	cacheNames,
 	classify,
+	copyFresh,
 	isImmutable,
 	storable,
 	touchFallback,
@@ -99,4 +100,16 @@ test('cache names carry the release, so a new release replaces them', () => {
 	const a = Object.values(cacheNames('r1'));
 	const b = Object.values(cacheNames('r2'));
 	expect(a.filter((n) => b.includes(n))).toEqual([]);
+});
+
+test('a saved review page is served only while it is younger than its max-age (M2-23)', () => {
+	const at = '2026-11-28T10:00:00.000Z';
+	const t = Date.parse(at);
+	expect(copyFresh('public, max-age=20', at, t + 19_000)).toBe(true);
+	expect(copyFresh('public, max-age=20', at, t + 20_000)).toBe(false);
+	expect(copyFresh('public, max-age=5', at, t + 19_000)).toBe(false);
+	// No stamp or no max-age: never fresh, so the network is asked first.
+	expect(copyFresh('public, max-age=20', null, t)).toBe(false);
+	expect(copyFresh(null, at, t)).toBe(false);
+	expect(copyFresh('no-cache', at, t)).toBe(false);
 });

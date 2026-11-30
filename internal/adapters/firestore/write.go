@@ -95,7 +95,7 @@ func (s *Store) changeDoc(c data.Change) (*fs.DocumentRef, map[string]any, error
 		col, id, v, extra = colPolicy, policyID(c.Policy.Version), c.Policy, map[string]any{"version": c.Policy.Version}
 	default:
 		x := c.Explanation
-		col, id, v, extra = colExplanations, explanationID(*x), x, map[string]any{"version_key": x.Version.String()}
+		col, id, v, extra = colExplanations, explanationID(*x), x, map[string]any{fieldVersionKey: x.Version.String()}
 	}
 	fields, err := encode(v, extra)
 	if err != nil {
@@ -262,6 +262,46 @@ func (s *Store) Record(ctx context.Context, e data.LogEntry) error {
 	})
 	if err != nil {
 		return mapErr("record", err)
+	}
+	return nil
+}
+
+// GetLogEntry returns one log entry; ErrNotFound if none.
+func (s *Store) GetLogEntry(ctx context.Context, id string) (data.LogEntry, error) {
+	var e data.LogEntry
+	if err := s.read(ctx, colLog, docID(id), &e); err != nil {
+		return data.LogEntry{}, fmt.Errorf("get log entry: %w", err)
+	}
+	return e, nil
+}
+
+// SetNoteRemoved marks an entry's steward note removed or restores it, keeping the entry's place in the log.
+func (s *Store) SetNoteRemoved(ctx context.Context, id string, removed bool) error {
+	ref := s.doc(colLog, docID(id))
+	err := s.client.RunTransaction(ctx, func(_ context.Context, tx *fs.Transaction) error {
+		snap, err := tx.Get(ref)
+		if err != nil {
+			return mapErr("read log entry", err)
+		}
+		var e data.LogEntry
+		if err := decode(snap, &e); err != nil {
+			return err
+		}
+		if e.Note == "" {
+			return fmt.Errorf("log entry %q has no note: %w", id, data.ErrInvalid)
+		}
+		e.NoteRemoved = removed
+		fields, err := encode(e, map[string]any{"order_key": logOrderKey(e)})
+		if err != nil {
+			return err
+		}
+		if err := tx.Set(ref, fields); err != nil {
+			return fmt.Errorf("write log entry: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return mapErr("set note removed", err)
 	}
 	return nil
 }

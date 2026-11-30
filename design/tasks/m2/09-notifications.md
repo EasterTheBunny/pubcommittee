@@ -39,6 +39,13 @@ Each tester has an in-app inbox of updates on the items they took part in, and c
 - **Local (L2):** a browser on `localhost`, subscribed through the app, shows the notification after `scripts/local.sh job job-notify`.
 - **Cloud phase:** a tester on an installed app in `dev` receives a device notification after a batch.
 
+## Decisions recorded (M2-09 local run)
+
+- Local-phase criteria pass (merged 478a576). Not run: the L2 browser check (operator step) and the cloud phase.
+- `job-notify` emits the review feed events itself (architecture § Notifications, M2-09 notes).
+- Gaps: no "reply on your thread" notification, and no notification to the author of a suggestion nobody has signalled; both need feed events for every review item (M2-14).
+- The app has no subscribe button yet (M2-15); `app/src/lib/push.ts` exposes `subscribeThisDevice` and `unsubscribeThisDevice`. The service worker's content-free `push` and `notificationclick` handlers (M1-16) open `/inbox`, which M2-15 builds.
+
 ## Open questions
 
 - None beyond [M2-00](00-decisions-and-prerequisites.md) (VAPID keys).

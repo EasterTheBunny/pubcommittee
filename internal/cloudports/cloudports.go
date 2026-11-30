@@ -65,6 +65,58 @@ func settings(target Target, getenv func(string) string) (project, bucket string
 	return project, bucket, nil
 }
 
+// Check validates the environment for target without any network call. It is
+// the settings check of Open, for a service that validates its whole
+// configuration before it opens anything.
+func Check(target Target, getenv func(string) string) error {
+	_, _, err := settings(target, getenv)
+	return err
+}
+
+// docsSettings returns the project of target for a unit that needs only
+// Firestore (job-batcher), or ErrInvalid. It reads no bucket.
+func docsSettings(target Target, getenv func(string) string) (string, error) {
+	project := getenv("GCP_PROJECT")
+	switch target {
+	case GCP:
+		if getenv("STORAGE_EMULATOR_HOST") != "" || getenv("FIRESTORE_EMULATOR_HOST") != "" {
+			return "", fmt.Errorf("gcp target: an emulator host is set: %w", data.ErrInvalid)
+		}
+		if project == "" {
+			return "", fmt.Errorf("gcp target: GCP_PROJECT is required: %w", data.ErrInvalid)
+		}
+	case Emulator:
+		if getenv("FIRESTORE_EMULATOR_HOST") == "" {
+			return "", fmt.Errorf("emulator target: FIRESTORE_EMULATOR_HOST is required: %w", data.ErrInvalid)
+		}
+		project = cmp.Or(project, emulatorProject)
+	default:
+		return "", fmt.Errorf("unknown target %q: %w", target, data.ErrInvalid)
+	}
+	return project, nil
+}
+
+// CheckDocs is Check for a unit that holds Firestore only: GCP_PROJECT and no
+// bucket.
+func CheckDocs(target Target, getenv func(string) string) error {
+	_, err := docsSettings(target, getenv)
+	return err
+}
+
+// OpenDocs validates the environment for target and builds the Firestore
+// adapter alone, for a unit that holds no bucket.
+func OpenDocs(ctx context.Context, target Target, getenv func(string) string) (*firestore.Store, error) {
+	project, err := docsSettings(target, getenv)
+	if err != nil {
+		return nil, err
+	}
+	docs, err := firestore.New(ctx, firestore.Config{Project: project, Database: getenv("FIRESTORE_DATABASE")})
+	if err != nil {
+		return nil, fmt.Errorf("docs: %w", err)
+	}
+	return docs, nil
+}
+
 // Open validates the environment for target and builds the adapters. getenv is
 // os.Getenv in services.
 func Open(ctx context.Context, target Target, getenv func(string) string) (*Ports, error) {
@@ -96,6 +148,7 @@ func (p *Ports) Public() data.PublicReadPorts {
 	return data.PublicReadPorts{
 		BillText: p.Objects, PublicDocs: p.Docs, Comparisons: p.Objects, Citations: p.Objects, Law: p.Objects,
 		Feed: p.Objects, Exports: p.Objects, Generated: data.NewGeneratedStore(p.Objects),
+		Reviews: p.Docs, Snapshots: p.Docs,
 	}
 }
 

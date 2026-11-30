@@ -131,7 +131,9 @@ func run(args []string, getenv func(string) string) error {
 	}
 	gc := generate.DefaultConfig()
 	gc.Model = cfg.Model
-	d := generate.Deps{Ports: ports, Gen: gen, Cfg: gc, Now: time.Now, Log: slog.New(slog.NewJSONHandler(os.Stderr, nil))}
+	d := generate.Deps{
+		Ports: ports.Generation(), Gen: gen, Cfg: gc, Now: time.Now, Log: slog.New(slog.NewJSONHandler(os.Stderr, nil)),
+	}
 	t := &tool{cfg: cfg, d: d, gen: gen}
 	if cfg.HardSample != "" {
 		return t.hardSampleRun(context.Background())

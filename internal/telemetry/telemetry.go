@@ -52,6 +52,7 @@ var Allowlist = []attribute.Key{
 	"pubcommittee.adapter",
 	"pubcommittee.outcome",
 	"pubcommittee.write.kind",
+	"pubcommittee.barrier",
 	"pubcommittee.provider",
 	"pubcommittee.task.kind",
 	"pubcommittee.job.name",

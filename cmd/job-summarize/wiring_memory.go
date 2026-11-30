@@ -10,11 +10,11 @@ import (
 
 // wire builds the platform ports from process memory. Nothing persists, so a
 // run only shows what a submit would plan.
-func wire(tel *telemetry.Telemetry, cfg config) (data.PlatformPorts, data.Generator, error) {
+func wire(tel *telemetry.Telemetry, cfg config) (data.GenerationPorts, data.Generator, error) {
 	store := memory.New()
 	gen, err := newGenerator(cfg, store)
 	if err != nil {
-		return data.PlatformPorts{}, nil, err
+		return data.GenerationPorts{}, nil, err
 	}
-	return tel.WrapPlatform("memory", store.PlatformPorts()), tel.WrapGenerator(cfg.Generator, gen), nil
+	return tel.WrapPlatform("memory", store.PlatformPorts()).Generation(), tel.WrapGenerator(cfg.Generator, gen), nil
 }

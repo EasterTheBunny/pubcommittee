@@ -18,6 +18,8 @@ const Notice = "Official text is published by the government and is in the publi
 type Licences struct {
 	Official string `json:"official"`
 	Platform string `json:"platform"`
+	// User is set only in files that hold user-written text.
+	User string `json:"user,omitempty"`
 }
 
 // Header opens every export file: what it is, as of when, under which licences.

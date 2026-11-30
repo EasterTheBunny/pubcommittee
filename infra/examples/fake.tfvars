@@ -9,6 +9,9 @@ images = {
   "job-ingest"    = "example.invalid/registry/job-ingest@sha256:0000000000000000000000000000000000000000000000000000000000000000"
   "job-summarize" = "example.invalid/registry/job-summarize@sha256:0000000000000000000000000000000000000000000000000000000000000000"
   "job-exports"   = "example.invalid/registry/job-exports@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  "write-api"     = "example.invalid/registry/write-api@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  "job-batcher"   = "example.invalid/registry/job-batcher@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  "job-notify"    = "example.invalid/registry/job-notify@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 }
 
 bucket_names = {
@@ -29,3 +32,17 @@ ingest_schedule = {
 }
 
 edge_cache_control = "public, max-age=60"
+
+api_domain     = "api.example.invalid"
+account_domain = "account.example.invalid"
+web_origin     = "https://example.invalid"
+
+batcher_schedule = {
+  cron      = "0 * * * *"
+  time_zone = "Etc/UTC"
+}
+
+notify_schedule = {
+  cron      = "*/5 * * * *"
+  time_zone = "Etc/UTC"
+}

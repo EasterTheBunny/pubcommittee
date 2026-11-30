@@ -38,6 +38,13 @@
 - A schema test fails if any column named in the inventory's "not stored" rows appears.
 - **Cloud phase:** the adapter passes the same suites against the managed database in `dev`.
 
+## Decisions recorded (M2-02 local run)
+
+- Migrations are embedded SQL, an up and a down file per version, applied by `DB.Migrate` under a Postgres advisory lock; the service that links the adapter calls it at start. `DB.MigrateDown(n)` reverts.
+- Sessions are stored by the SHA-256 of the cookie value (`id_hash`).
+- The `Flags` port is not in this adapter: no flags table is listed here or in architecture § SQL, and the port table puts flags in the document store.
+- Entry points: `postgres.Open(ctx, postgres.Config{DSN, Schema, MaxConns})` (no network call), `db.Migrate(ctx)`, `postgres.NewPrivatePorts(db, keys)`, `postgres.NewSnapshots(db)` (reader and writer). M2-05 wires them.
+
 ## Open questions
 
-- Serverless Postgres vendor and resume latency ([M2-00](00-decisions-and-prerequisites.md)).
+- Serverless Postgres vendor and resume latency ([M2-00](00-decisions-and-prerequisites.md)). **Decided (operator, 2026-11-29):** Neon; resume latency measured in `dev`.

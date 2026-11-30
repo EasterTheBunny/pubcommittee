@@ -29,7 +29,8 @@ func wire(tel *telemetry.Telemetry) (data.PlatformPorts, error) {
 	}
 	var ports data.PlatformPorts
 	ports.BillText, ports.PublicDocs, ports.Publisher = objects, docs, objects
-	ports.Citations, ports.Law = objects, objects
+	ports.Citations, ports.Law, ports.Comparisons = objects, objects, objects
+	ports.Reviews, ports.Snapshots = docs, docs
 	ports.FeedStore, ports.ExportStore = objects, objects
 	return tel.WrapPlatform("local", ports), nil
 }

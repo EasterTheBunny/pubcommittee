@@ -18,6 +18,9 @@ import (
 const (
 	LicencePublicDomain = "public-domain"
 	LicenceCC0          = "CC0-1.0"
+	// LicenceCCBY is the licence of user-written review items, attributed to
+	// the per-bill pseudonym (M2-00).
+	LicenceCCBY = "CC-BY-4.0"
 )
 
 // Export kinds (the spec's ExportEntry.kind).
@@ -25,8 +28,18 @@ const (
 	ExportBillText           = "bill-text"
 	ExportExistingLaw        = "existing-law"
 	ExportChangeExplanations = "change-explanations"
+	ExportReviewItems        = "review-items"
 	ExportOther              = "other"
 )
+
+// validExportKind reports whether kind is one the index may hold.
+func validExportKind(kind string) bool {
+	switch kind {
+	case ExportBillText, ExportExistingLaw, ExportChangeExplanations, ExportReviewItems, ExportOther:
+		return true
+	}
+	return false
+}
 
 // ExportPrefix is the storage prefix of export files; ExportIndexPath is the
 // replaceable index. The index name starts with "_", which no export id can.
@@ -67,9 +80,9 @@ func (e ExportEntry) Validate() error {
 	switch {
 	case !ValidExportID(e.ID):
 		return fmt.Errorf("export id %q: %w", e.ID, ErrInvalid)
-	case !slices.Contains([]string{ExportBillText, ExportExistingLaw, ExportChangeExplanations, ExportOther}, e.Kind):
+	case !validExportKind(e.Kind):
 		return fmt.Errorf("export %s: kind %q: %w", e.ID, e.Kind, ErrInvalid)
-	case e.Licence != LicencePublicDomain && e.Licence != LicenceCC0:
+	case !slices.Contains([]string{LicencePublicDomain, LicenceCC0, LicenceCCBY}, e.Licence):
 		return fmt.Errorf("export %s: licence %q: %w", e.ID, e.Licence, ErrInvalid)
 	case e.ContentType == "" || e.Title == "" || e.Meta.AsOf.IsZero():
 		return fmt.Errorf("export %s: missing content type, title or as-of: %w", e.ID, ErrInvalid)

@@ -46,9 +46,7 @@ test('a generated summary carries the accuracy note with a link to the bill text
 	page
 }) => {
 	await page.goto('/bills/us-119-hr-1/v/rh');
-	const summary = page.locator('section', {
-		has: page.getByRole('heading', { name: 'Bill summary' })
-	});
+	const summary = page.getByTestId('bill-summary');
 	const note = summary.locator('[data-accuracy-note]');
 	await expect(note).toHaveText(
 		'Auto-generated; tested accuracy 75–85%. Verify with the bill text.'
@@ -59,9 +57,9 @@ test('a generated summary carries the accuracy note with a link to the bill text
 
 test('a version with no text changes says so, without the accuracy note', async ({ page }) => {
 	await page.goto('/bills/us-119-hr-3/v/rh');
-	const changes = page.locator('section', {
-		has: page.getByRole('heading', { name: 'What changed from the previous version' })
-	});
+	// "What changed" is a container that opens below the version choice (M2-20).
+	await page.getByTestId('what-changed').locator('summary').click();
+	const changes = page.getByTestId('what-changed-panel');
 	await expect(changes).toContainText('No text changes from version ih.');
 	await expect(changes).toContainText('From the version comparison');
 	await expect(changes.locator('[data-accuracy-note]')).toHaveCount(0);

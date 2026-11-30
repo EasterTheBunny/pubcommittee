@@ -33,6 +33,20 @@ Bulk exports carry review items keyed by item with per-bill pseudonyms, and the 
 - Exports include every non-removed review item of a test bill, with pseudonyms that differ between two bills for the same tester.
 - A removal produces a feed event and drops the item's text from the next export.
 
+## Notes from M2-08
+
+- Any count in an export comes from the published snapshots, never from `Signals.Aggregate`, and applies `suppressed` and `fewer_than` exactly as `read-api` does.
+
+## Notes from M2-09
+
+- `job-notify` already appends `revision`, `stale`, and `removed` feed entries with stable ids (`revision:<id>:r<n>`, `stale:<id>:r<rev>`, `removed:<id>`), but only for suggestions that have a signal. Reuse those kinds and ids, or take the emission over, and cover every review item, including new comments, so authors and thread participants are notified (M2-09 gaps).
+
+## Decisions recorded (M2-14 local run)
+
+- Local-phase criteria pass (merged 6e0451b). The M2-09 gaps are closed: `job-exports` emits feed events for every review item, supported or not, reusing `job-notify`'s kinds and ids; a reply notifies everyone who wrote in the thread except the replier, and a removal notifies only the removed item's author.
+- `re-anchored` has no stored marker: it is derived from the steward's public log entry (`reanchored:<log id>`), so it depends on the reason text `internal/writeapi/steward.go` writes.
+- Cloud phase: `internal/cloudports` sets no `Reviews` or `Snapshots`, so a `dev` run exports no review items until the cloud stores are wired.
+
 ## Open questions
 
 - None.
