@@ -44,8 +44,9 @@ jobs:
               npm run lint
               npm run build
               node tests/stub-api.mjs 4010 &
-              node build &
-              READ_API_URL=http://localhost:4010 PUBLIC_API_URL=http://localhost:4010 PORT=3001 node build &
+              # Share cards and sign-in links use the request origin; adapter-node assumes https without ORIGIN.
+              ORIGIN=$BASE_URL node build &
+              ORIGIN=$STUB_URL READ_API_URL=http://localhost:4010 PUBLIC_API_URL=http://localhost:4010 PORT=3001 node build &
               sleep 3
               npx playwright test
             '

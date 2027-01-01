@@ -19,14 +19,14 @@ m223_gate() {
 	_fail=0
 	echo "== M2-23 checks: an Oppose with reasons and rider sections in one write, cleared by Support and withdrawal, refusals"
 	# shellcheck disable=SC2086
-	docker compose -p "$project" --profile acceptance run --rm --no-deps --name "$project-test-m223-http" \
+	docker compose -p "$project" --profile acceptance run --rm --no-deps --name "$project-test-http-m223" \
 		-u "$LOCAL_UID:$LOCAL_GID" -e HOME=/tmp \
 		-e READ_API_URL=http://read-api:8080 -e WRITE_API_URL=http://write-api:8080 -e APP_URL=http://web:3000 \
 		-e WEB_ORIGIN="$PUBLIC_UI_URL" -e WRITE_API_PUBLIC_URL="http://localhost:8082" \
 		acceptance sh test/acceptance/M2-23/run.sh || _fail=1
 
 	echo "== M2-23 checks: browser, the Oppose form with reasons and sections, desktop and phone, scripts on and off; review page cache"
-	docker run --rm --name "$project-test-m223-browser" --network host --cpus 1.5 --memory 1792m --memory-swap 1792m \
+	docker run --rm --name "$project-test-browser-m223" --network host --cpus 1.5 --memory 1792m --memory-swap 1792m \
 		--label "pubcommittee.task=M2-23" --label "pubcommittee.run=${RUN_ID:-local}" \
 		-v "$PWD:/src:ro" -v "$project-playwright:/pw" -e HOME=/tmp -e NODE_PATH=/pw/node_modules \
 		-e FLOW_URL="$PUBLIC_UI_URL" -e WRITE_URL=http://localhost:8082 "$playwright_image" sh -c '

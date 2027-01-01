@@ -47,7 +47,7 @@ regex = '''\b[a-z0-9-]+-(?:[a-z0-9]{10}-[a-z]{2}\.a|[0-9]{9,13}\.[a-z]+-[a-z]+[0
 tags = ["gcp", "deployment"]
 
 [allowlist]
-description = "Generated and vendored files"
+description = "Generated and vendored files, and the dummy test key"
 # Private folders (deploy/, contacts/, .local-data/, .env*) are deliberately not
 # listed: committed by mistake, they must fail the scan. Scan a CI checkout or a
 # worktree, never a checkout that holds them.
@@ -56,3 +56,5 @@ paths = [
   '''(?:^|/)package-lock\.json$''',
   '''(?:^|/)go\.sum$''',
 ]
+# The counting-pattern dummy key of the unit tests, exactly; any other value still fails.
+regexes = ['''^0123456789abcdef0123456789abcdef(?:-test)?$''']

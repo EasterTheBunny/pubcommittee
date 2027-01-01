@@ -327,7 +327,7 @@ test_stack() {
 		echo "test: the app is not running; start it with scripts/local.sh up -d (or up in another terminal)" >&2
 		exit 2
 	fi
-	trap 'trap - EXIT INT TERM HUP; docker rm -f "$project-test-http" "$project-test-admin" "$project-test-browser" "$project-test-m219-http" "$project-test-m219-browser" "$project-test-m223-http" "$project-test-m223-browser" >/dev/null 2>&1 || true' EXIT
+	trap 'trap - EXIT INT TERM HUP; docker rm -f "$project-test-http" "$project-test-admin" "$project-test-browser" "$project-test-http-m219" "$project-test-browser-m219" "$project-test-http-m223" "$project-test-browser-m223" >/dev/null 2>&1 || true' EXIT
 	trap 'exit 130' INT TERM HUP
 	fail=0
 	env="-e READ_API_URL=http://read-api:8080 -e READ_API_METRICS_URL=http://read-api:9464 -e APP_URL=http://web:3000 -e PUBLIC_API_URL=http://localhost:8080"

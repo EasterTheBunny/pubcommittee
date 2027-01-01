@@ -18,6 +18,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: opentofu/setup-opentofu@v2
         with:
-          tofu_version: "1.8.x"
+          # kms_keys validates inputs against each other, which 1.8 rejects.
+          tofu_version: "1.10.x"
       - name: Check the modules and the example root
         run: sh test/acceptance/M1-15/run.sh
