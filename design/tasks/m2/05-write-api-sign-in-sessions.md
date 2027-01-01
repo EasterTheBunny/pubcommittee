@@ -58,7 +58,7 @@ A new service, `write-api`, signs testers in with Google or Facebook (tier 1), k
   - `wiring_cloud.go` reads `WEB_ORIGIN`, `PUBLIC_URL` (exactly one label in front of the `WEB_ORIGIN` host, for example `account.<domain>`), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET_REF`, `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET_REF`, `POSTGRES_DSN_SECRET_REF`, `KMS_KEY_RING`, optional `KMS_KEY_VERSION` (default 1), plus the shared settings (`INVITES`, `SESSION_TTL`, `WRITE_API_LIMITS`, `SUGGESTION_MAX_LINES`, …). It refuses `COOKIE_INSECURE` and any emulator host; the `emulator` target refuses to start.
   - Facebook web login returns no nonce: only a provider implementing `write.NoncelessProvider` (Facebook) may return none; the state, PKCE verifier, and the sign-in record bound to the `__session` cookie still bind the callback (M2-27).
   - Review, moderation, and notification routes stay off on `gcp` until [M2-28](28-cloud-review-stores.md) adds their cloud stores.
-  - To check in `dev`: Facebook honours PKCE on web login, and Graph `v23.0` (const `facebookVersion`) still resolves. `INVITES` is a plain env var of provider subjects; it could move to Secret Manager.
+  - To check in `dev`: Facebook honours PKCE on web login, and Graph `v27.0` (const `facebookVersion`) still resolves. `INVITES` is a plain env var of provider subjects; it could move to Secret Manager.
 
 ## Open questions
 

@@ -14,7 +14,7 @@ import (
 // facebookVersion is the Graph API version in every address. Facebook retires
 // versions about two years after release; moving it is a deliberate change,
 // tested in dev.
-const facebookVersion = "v23.0"
+const facebookVersion = "v27.0"
 
 const (
 	facebookAuthURL  = "https://www.facebook.com/" + facebookVersion + "/dialog/oauth"
