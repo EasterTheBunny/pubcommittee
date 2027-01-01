@@ -1,6 +1,7 @@
 package readapi
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"github.com/easterthebunny/pubcommittee/api"
 	apiv1 "github.com/easterthebunny/pubcommittee/api/v1"
 	"github.com/easterthebunny/pubcommittee/internal/data"
+	"github.com/easterthebunny/pubcommittee/internal/review"
 )
 
 const hoursPerDay = 24
@@ -61,7 +63,7 @@ func (s *Server) ListModerationLog(w http.ResponseWriter, r *http.Request, p api
 	if p.Cursor != nil {
 		page.Cursor = *p.Cursor
 	}
-	got, err := s.ports.PublicDocs.ListLog(r.Context(), page)
+	got, err := s.logPage(r.Context(), page, p.Subject, limit)
 	if err != nil {
 		if errors.Is(err, data.ErrInvalid) {
 			invalid(w, detailInvalidCur)
@@ -72,21 +74,65 @@ func (s *Server) ListModerationLog(w http.ResponseWriter, r *http.Request, p api
 	}
 	items := make([]apiv1.LogEntry, len(got.Items))
 	for i, e := range got.Items {
-		items[i] = apiv1.LogEntry{
-			Id: e.ID, At: openapi_types.Date{Time: e.At.UTC().Truncate(hoursPerDay * time.Hour)},
-			Kind: e.Kind, Subject: e.Subject, Reason: e.Reason,
-		}
-		items[i].Actor, items[i].Operator = logOperator(e.Actor), logOperator(e.Operator)
-		if e.Bootstrap {
-			items[i].Bootstrap = new(true)
-		}
-		items[i].Version, items[i].AsOf, items[i].Provenance, items[i].ContentClass = meta(e.Meta)
+		items[i] = toLogEntry(e)
 	}
 	out := apiv1.LogEntryPage{Items: items}
 	if got.Next != "" {
 		out.Next = new(got.Next)
 	}
 	sendJSON(w, r, cacheShort, out)
+}
+
+// toLogEntry maps a stored log entry to its contract form. The time of day is dropped, and a steward note shows
+// only while no moderator has removed it (M2-25).
+func toLogEntry(e data.LogEntry) apiv1.LogEntry {
+	out := apiv1.LogEntry{
+		Id: e.ID, At: openapi_types.Date{Time: e.At.UTC().Truncate(hoursPerDay * time.Hour)},
+		Kind: e.Kind, Subject: e.Subject, Reason: e.Reason,
+	}
+	out.Actor, out.Operator = logOperator(e.Actor), logOperator(e.Operator)
+	if e.ActorRole != "" {
+		out.ActorRole = new(e.ActorRole)
+	}
+	if e.Bootstrap {
+		out.Bootstrap = new(true)
+	}
+	out.Note, out.NoteRemoved = review.StewardNote(e)
+	out.Version, out.AsOf, out.Provenance, out.ContentClass = meta(e.Meta)
+	return out
+}
+
+// logPage reads one page of the log. With a subject it keeps only the entries
+// about that item and reads on until it has limit of them or the log ends, so
+// a page may hold fewer than the limit only at the end; the cursor is the one
+// of the last log page read, so no entry is skipped.
+func (s *Server) logPage(
+	ctx context.Context, page data.Page, subject *string, limit int,
+) (data.Paged[data.LogEntry], error) {
+	if subject == nil {
+		got, err := s.ports.PublicDocs.ListLog(ctx, page)
+		if err != nil {
+			return data.Paged[data.LogEntry]{}, fmt.Errorf("list log: %w", err)
+		}
+		return got, nil
+	}
+	var out data.Paged[data.LogEntry]
+	for {
+		got, err := s.ports.PublicDocs.ListLog(ctx, page)
+		if err != nil {
+			return data.Paged[data.LogEntry]{}, fmt.Errorf("list log: %w", err)
+		}
+		for _, e := range got.Items {
+			if e.Subject == *subject {
+				out.Items = append(out.Items, e)
+			}
+		}
+		out.Next = got.Next
+		if got.Next == "" || len(out.Items) >= limit {
+			return out, nil
+		}
+		page.Cursor = got.Next
+	}
 }
 
 // pageOf builds the data.Page of a request from its cursor and limit.

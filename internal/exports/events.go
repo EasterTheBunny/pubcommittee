@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/easterthebunny/pubcommittee/internal/data"
+	"github.com/easterthebunny/pubcommittee/internal/notify"
 )
 
 // day is the day the feed stamps new entries with: the run's UTC day.
@@ -19,6 +20,34 @@ func (r *run) event(id, kind, title, address string) {
 	d := r.day()
 	r.events = append(r.events, data.FeedEntry{
 		ID: id, Updated: d, Title: title, Kind: kind, Address: address,
+		Meta: data.Meta{Version: 1, AsOf: d, Provenance: data.ProvenanceAuto, ContentClass: data.ContentPlatform},
+	})
+}
+
+// suggestionEvents records the events of one suggested edit, supported or not,
+// with the ids and titles job-notify uses, so authors and supporters are
+// notified from the same entries.
+func (r *run) suggestionEvents(x data.Suggestion, revs []data.SuggestionRevision, stale bool) {
+	x.Stale = stale
+	r.events = append(r.events, notify.SuggestionEvents(x, revs, r.Now())...)
+}
+
+// threadEvents records the events of one thread and its comments.
+func (r *run) threadEvents(t data.Thread, comments []data.Comment) {
+	r.events = append(r.events, notify.ThreadEvents(t, comments, r.Now())...)
+}
+
+// reanchorEvent records a steward's re-anchoring from its public log entry.
+// The entry's own text is not repeated; the address leads to the suggestion.
+func (r *run) reanchorEvent(e data.LogEntry) {
+	id, ok := strings.CutPrefix(e.Subject, "suggestion/")
+	if !ok || e.Kind != "steward" || !strings.HasPrefix(e.Reason, "re-anchored") {
+		return
+	}
+	d := e.At.UTC().Truncate(data.Day)
+	r.events = append(r.events, data.FeedEntry{
+		ID: "reanchored:" + e.ID, Updated: d, Title: "A suggested edit was moved to a new anchor",
+		Kind: data.FeedReanchored, Address: notify.SuggestionAddress(id),
 		Meta: data.Meta{Version: 1, AsOf: d, Provenance: data.ProvenanceAuto, ContentClass: data.ContentPlatform},
 	})
 }
@@ -97,6 +126,7 @@ func (r *run) logEvents(ctx context.Context) error {
 	}
 	for _, e := range slices.Backward(log) {
 		r.event("log:"+e.ID, data.FeedLogEntry, "Administrator log entry: "+e.Kind, "/v1/moderation-log")
+		r.reanchorEvent(e)
 	}
 	return nil
 }

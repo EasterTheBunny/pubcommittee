@@ -37,13 +37,25 @@ done
 echo "ok: module files"
 
 # No fixed-cost resources.
-if grep -Eq 'google_compute_(global_)?forwarding_rule|google_compute_router_nat|google_sql_database_instance|google_kms_' $(find "$mod" -name "*.tf") "$ex/main.tf"; then
+# KMS resources belong to the kms_keys module only (M2-16); anywhere else they are out of scope.
+if grep -Eq 'google_compute_(global_)?forwarding_rule|google_compute_router_nat|google_sql_database_instance|google_kms_' $(find "$mod" -name "*.tf" -not -path "$mod/kms_keys/*") "$ex/main.tf"; then
 	fail "fixed-cost or out-of-scope resource found"
 fi
 if grep -Eq 'min_instance_count *= *[1-9]' $(find "$mod" -name "*.tf"); then
 	fail "minimum instances set"
 fi
 echo "ok: no fixed-cost resources"
+
+# M2-16 rules: keys are protected and never auto-rotated, no verify or admin KMS role,
+# and secrets are shells without versions or values.
+[ "$(grep -c 'prevent_destroy = true' "$mod/kms_keys/main.tf")" -ge 3 ] || fail "kms_keys lacks prevent_destroy on ring and keys"
+if grep -v '^ *#' "$mod/kms_keys/main.tf" | grep -Eq 'rotation_period|cloudkms\.(admin|signerVerifier|publicKeyViewer|viewer)'; then
+	fail "kms_keys rotates or grants a broad role"
+fi
+if find "$mod" "$ex" -name '*.tf' -not -path '*/.terraform/*' | xargs grep -qE '^resource "google_secret_manager_secret_version"'; then
+	fail "secret version in code"
+fi
+echo "ok: kms and secret module rules"
 
 # Variables that name a project, region, name, image, or domain have no default.
 for f in "$mod"/*/variables.tf; do

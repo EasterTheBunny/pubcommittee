@@ -9,7 +9,14 @@ const ROUTES: { page: RegExp; api: (m: RegExpExecArray) => string }[] = [
 	{ page: /^\/catalog\/?$/, api: () => '/v1/bills?scope=catalog' },
 	{ page: /^\/policy\/?$/, api: () => '/v1/selection-policy' },
 	{ page: /^\/log\/?$/, api: () => '/v1/moderation-log' },
+	{ page: /^\/threads\/([^/]+)\/?$/, api: (m) => `/v1/threads/${m[1]}` },
+	{ page: /^\/suggestions\/([^/]+)\/?$/, api: (m) => `/v1/suggestions/${m[1]}` },
+	{
+		page: /^\/suggestions\/([^/]+)\/revisions\/?$/,
+		api: (m) => `/v1/suggestions/${m[1]}/revisions`
+	},
 	{ page: new RegExp(`^/bills/(${BILL})/?$`), api: (m) => `/v1/bills/${m[1]}` },
+	{ page: new RegExp(`^/bills/(${BILL})/brief/?$`), api: (m) => `/v1/briefs/${m[1]}` },
 	{
 		page: new RegExp(`^/bills/(${BILL})/v/([^/]+)/?$`),
 		api: (m) => `/v1/bills/${m[1]}/v/${m[2]}`

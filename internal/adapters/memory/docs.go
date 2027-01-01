@@ -342,6 +342,39 @@ func (s *Store) Record(ctx context.Context, e data.LogEntry) error {
 	return nil
 }
 
+// GetLogEntry returns one log entry; ErrNotFound if none.
+func (s *Store) GetLogEntry(ctx context.Context, id string) (data.LogEntry, error) {
+	if err := docCheck(ctx, "get log entry"); err != nil {
+		return data.LogEntry{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	e, ok := s.log[id]
+	if !ok {
+		return data.LogEntry{}, fmt.Errorf("log entry %q: %w", id, data.ErrNotFound)
+	}
+	return e, nil
+}
+
+// SetNoteRemoved marks an entry's steward note removed or restores it.
+func (s *Store) SetNoteRemoved(ctx context.Context, id string, removed bool) error {
+	if err := docCheck(ctx, "set note removed"); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.log[id]
+	if !ok {
+		return fmt.Errorf("log entry %q: %w", id, data.ErrNotFound)
+	}
+	if e.Note == "" {
+		return fmt.Errorf("log entry %q has no note: %w", id, data.ErrInvalid)
+	}
+	e.NoteRemoved = removed
+	s.log[id] = e
+	return nil
+}
+
 // ApplyLogged validates the change and the entry, then writes both or
 // neither. Replaying an identical entry is a no-op.
 func (s *Store) ApplyLogged(ctx context.Context, c data.Change, e data.LogEntry) error {

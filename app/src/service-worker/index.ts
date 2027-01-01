@@ -13,6 +13,7 @@ import { self as sw } from '$app/service-worker';
 import {
 	cacheNames,
 	classify,
+	copyFresh,
 	isImmutable,
 	storable,
 	touchFallback,
@@ -126,8 +127,15 @@ async function shellFirst(request: Request): Promise<Response> {
 async function officialFirst(event: FetchEvent, unit: string): Promise<Response> {
 	const { request } = event;
 	const cache = await caches.open(NAMES.text);
+	const sameOrigin = new URL(request.url).origin === sw.location.origin;
 	const hit = await cache.match(request.url, { ignoreVary: true });
-	if (hit) {
+	// A page of this origin shows review items, which change: its copy is served only while it is no older than the
+	// max-age the page was served with (M2-23), and after that only when the network is not there.
+	const fresh =
+		hit &&
+		(!sameOrigin ||
+			copyFresh(hit.headers.get('cache-control'), hit.headers.get(CACHED_AT), Date.now()));
+	if (hit && fresh) {
 		event.waitUntil(touchOfficial(unit, request.url));
 		return hit;
 	}
@@ -135,10 +143,9 @@ async function officialFirst(event: FetchEvent, unit: string): Promise<Response>
 	try {
 		response = await fetch(request);
 	} catch {
-		return offlineResponse(request);
+		return hit ?? offlineResponse(request);
 	}
 	const cc = response.headers.get('cache-control');
-	const sameOrigin = new URL(request.url).origin === sw.location.origin;
 	const keep =
 		storable(
 			response.status,
@@ -148,10 +155,19 @@ async function officialFirst(event: FetchEvent, unit: string): Promise<Response>
 		) && (sameOrigin ? response.type === 'basic' : response.type === 'cors' && isImmutable(cc));
 	if (keep) {
 		event.waitUntil(
-			cache.put(request.url, response.clone()).then(() => touchOfficial(unit, request.url))
+			stamped(response.clone()).then((copy) =>
+				cache.put(request.url, copy).then(() => touchOfficial(unit, request.url))
+			)
 		);
 	}
 	return response;
+}
+
+/** A copy of a response stamped with the time it was saved, so its age is known. */
+async function stamped(response: Response): Promise<Response> {
+	const headers = new Headers(response.headers);
+	headers.set(CACHED_AT, new Date().toISOString());
+	return new Response(await response.blob(), { status: response.status, headers });
 }
 
 async function networkFirst(event: FetchEvent): Promise<Response> {

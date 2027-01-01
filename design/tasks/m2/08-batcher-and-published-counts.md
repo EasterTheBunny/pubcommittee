@@ -37,6 +37,15 @@ Counts reach the public only through `job-batcher`: at a fixed interval it total
 - Snapshot rows match every published count.
 - **Cloud phase:** the job runs on its schedule in `dev`.
 
+## Decisions recorded (M2-08 local run)
+
+- Local-phase criteria pass (merged d57b132); the schedule in `dev` is cloud phase (M2-16).
+- Config used: `BATCH_INTERVAL` 1h and N = 5 from M2-00; `BRIEF_MINIMUM` 25 (decided by the operator, 2026-11-28; design 03 rule 6); local loop `LOCAL_BATCH_INTERVAL` 5m. M2-17 decides the final values.
+- `Signals.Replace` was added so a bill-signal switch is atomic (architecture § Ports, M2 notes).
+- Not built: share of reviewers (denominator decided 2026-11-28 in design 03: people who took any review action on the bill; [M2-08b](08b-distinct-reviewers.md) adds the distinct-reviewer count and the share field); noise and spike disclosure.
+- `markup_queue` insertion when a bill's requests reach a threshold is M3 (operator, 2026-11-28), with the steward markup queue.
+- Exports: this task exports no counts; "fewer than N everywhere including exports" holds for `read-api`. If M2-14 exports counts, it reads published snapshots and applies `fewer_than`.
+
 ## Open questions
 
 - The reviewer denominator ([03 § Open questions](../../03-review-features-and-support.md#open-questions)). Final batch interval and N are an M2 exit decision.

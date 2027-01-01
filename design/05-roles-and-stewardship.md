@@ -66,6 +66,10 @@ Administrators cannot see individual signals or who made a markup request, and c
 | Decide markup requests | Accept or decline catalog bills requested or nominated for markup, against the published selection policy, with a public reason ([01](01-bill-ingestion-and-display.md#markup-requests)) | **Two-party** to accept |
 | Group competing bills | Confirm shared issue; write neutral comparison ([04](04-bill-lineage-and-competing-bills.md)) | **Two-party** |
 
+Each steward action on a suggested edit may carry a short public **steward note** saying why (for example, "uses 'Secretary' where the Act defines 'Administrator'"). The note is shown in the suggestion's steward history and in the public log entry, attributed to the steward's public role id. For a wording fix the note is public but the offered wording stays private to the author until accepted (operator, 2026-11-29; [M2-25](tasks/m2/25-steward-history-and-notes.md)).
+
+Several stewards may act on one suggested edit; each action is its own history entry. While a wording fix waits for the author's decision, no other steward action is taken on that edit, and the refusal says so. The author's acceptance or rejection of a wording fix is a history entry too, attributed to "the author" (2026-11-29; [M2-26](tasks/m2/26-walkthrough-round-5.md)).
+
 ### Work queues
 Stewards need queues for: unresolved/ambiguous citations, explanations pending check, unreviewed suggestions that have reached a support threshold, stale suggestions, duplicate candidates, rider-heavy sections, lineage and issue candidates, pending sign-offs, and appeals.
 
@@ -107,3 +111,4 @@ An action marked two-party takes effect only after a second steward, whose membe
 - How are independents or third-party members treated in the two-party rule?
 - Selection and vetting criteria for volunteer stewards (law clinics, law librarians).
 - How are community moderators elected, and by whom?
+- **(M5 or later)** Should stewards be assigned to bills, by party or as a bill's owners? Today a steward grant is scoped to a jurisdiction only, so any steward may act on any bill there; party works as a check (conflict rule, two-party sign-off, cross-party appeals), not as a gate. Proposed if steward work on a bill turns out one-sided: soft assignment through steward queues (by committee or workload, never blocking others) and per-bill steward actions published by party ([09](09-integrity-moderation-and-privacy.md) coverage neutrality), rather than exclusive ownership, which risks gatekeeping. Decide from real steward data (operator, 2026-11-29).

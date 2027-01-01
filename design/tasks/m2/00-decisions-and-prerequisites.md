@@ -19,7 +19,7 @@ Every M2 task starts with its blocking decisions answered, or with a recorded de
 
 | Decision | Phase | Blocks | Source |
 | --- | --- | --- | --- |
-| Domain for `<domain>` and `api.<domain>` (same-site cookies) | cloud | cloud parts of 05; 16 | architecture § Open decisions |
+| Domain for `<domain>`, `api.<domain>`, and `account.<domain>` (same-site cookies) | cloud | cloud parts of 05; 16 | architecture § Open decisions |
 | Serverless Postgres vendor, and whether its resume latency is acceptable for sign-in | cloud | cloud part of 02; 16 | architecture § Open decisions |
 | Sessions in the document store or SQL | local | 05 | architecture § Open decisions |
 | `k_signal` and other HMAC key rotation procedure | local | 01 (`Keys` port shape), 07; 03 in the cloud phase | architecture § Open decisions |
@@ -37,8 +37,8 @@ Every M2 task starts with its blocking decisions answered, or with a recorded de
 | Test users: seeded local accounts (local); who, how many, and how real testers are invited (cloud) | local and cloud | 05, 17 | MILESTONES § M2 |
 
 **In: operator steps for the cloud phase** (printed by agents, run by the operator; none is needed locally):
-- Register the domain; point `<domain>` and `api.<domain>` at the hosting edge ([M2-16](16-infrastructure.md)).
-- Create OAuth clients for Google (`openid` only) and Facebook (`public_profile`), with redirect URIs on `api.<domain>`, per environment. Client secrets go to Secret Manager, never to either repository.
+- Register the domain; point `<domain>`, `api.<domain>`, and `account.<domain>` at the hosting edge ([M2-16](16-infrastructure.md)).
+- Create OAuth clients for Google (`openid` only) and Facebook (`public_profile`), with redirect URIs on `account.<domain>`, per environment. Client secrets go to Secret Manager, never to either repository.
 - Generate the VAPID key pair for Web Push; the private key goes to Secret Manager.
 
 **Out**
@@ -65,7 +65,19 @@ Local decisions (operator, 2026-11-28), each also recorded under its source open
 | Attribution of steward and moderator actions | Stable public role id; the operator holds the mapping |
 | Local test users | Seeded by `scripts/local.sh seed`: a tester, a steward, a moderator |
 
-Still open, for the cloud phase: domain, Postgres vendor, edge rate limits, real testers, and the operator steps above.
+Cloud decisions (operator, 2026-11-29):
+
+| Decision | Answer |
+| --- | --- |
+| Serverless Postgres vendor | Neon; resume latency on sign-in measured in `dev` (M2-16) |
+| Per-reader rate limits at the edge | After M2; no load balancer or Cloud Armor in M2-16 |
+| Domain | Chosen; the name lives in the deployment repository and this repository keeps `<domain>` |
+| Hostnames | App `<domain>`, `read-api` `api.<domain>`, `write-api` `account.<domain>`; `dev` and `staging` add a label (`dev.<domain>`, `api.dev.<domain>`, `account.dev.<domain>`) |
+| `write-api` behind Firebase Hosting | Yes, with one cookie named `__session` (Hosting forwards no other); sign-in state server side |
+| `job-notify` schedule in the cloud | Every 5 minutes |
+| Neon region | `aws-us-east-2`, direct endpoint |
+
+Still open, for the cloud phase: real testers, and the operator steps above.
 
 ## Deliverables
 
@@ -75,7 +87,7 @@ Still open, for the cloud phase: domain, Postgres vendor, edge rate limits, real
 ## Acceptance criteria
 
 - **Local phase:** every local decision has an answer or an accepted prototype default, recorded in its source doc, before the task it blocks starts.
-- **Cloud phase:** every cloud decision is answered; Google and Facebook sign-in clients exist for `dev`, their secrets only in Secret Manager; `<domain>` and `api.<domain>` resolve in `dev`.
+- **Cloud phase:** every cloud decision is answered; Google and Facebook sign-in clients exist for `dev`, their secrets only in Secret Manager; `dev.<domain>`, `api.dev.<domain>`, and `account.dev.<domain>` resolve in `dev`.
 
 ## Open questions
 

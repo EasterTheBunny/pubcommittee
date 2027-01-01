@@ -28,8 +28,19 @@ export type VersionComparison = S['VersionComparison'];
 export type ComparisonSection = S['ComparisonSection'];
 export type SelectionPolicy = S['SelectionPolicy'];
 export type LogEntry = S['LogEntry'];
+/** One steward action on a suggested edit, from its public log entry (M2-25). */
+export type StewardHistoryEntry = S['StewardHistoryEntry'];
 export type ContentClass = S['ContentClass'];
 export type Link = S['Link'];
+/** The data behind a bill's brief page (design/07 Brief structure). */
+export type Brief = S['Brief'];
+export type BriefSuggestion = S['BriefSuggestion'];
+export type CountValue = S['CountValue'];
+/** Review items (read-api): thread records are platform data; comments and suggestions carry `user` text. */
+export type Thread = S['Thread'];
+export type Comment = S['Comment'];
+export type Suggestion = S['Suggestion'];
+export type AnchorRef = S['AnchorRef'];
 export type Problem = S['Problem'];
 
 /** A line range inside one section of one official version (design/10 Canonical addresses). */

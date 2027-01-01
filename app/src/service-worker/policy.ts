@@ -70,6 +70,22 @@ export function storable(
 export const isImmutable = (cacheControl: string | null) =>
 	/\bimmutable\b/i.test(cacheControl ?? '');
 
+/**
+ * Whether a saved copy of a page of this origin may be served without asking the network (M2-23). A page that
+ * shows review items is served with a short `max-age`; the copy is kept for offline reading but is not served
+ * once it is older than that. A copy with no stamp or no `max-age` is never fresh.
+ */
+export function copyFresh(
+	cacheControl: string | null,
+	cachedAt: string | null,
+	now: number
+): boolean {
+	const m = /\bmax-age=(\d+)/i.exec(cacheControl ?? '');
+	const at = Date.parse(cachedAt ?? '');
+	if (!m || Number.isNaN(at)) return false;
+	return now - at < Number(m[1]) * 1000;
+}
+
 export interface TextEntry {
 	unit: string;
 	at: number;

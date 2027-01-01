@@ -64,10 +64,13 @@ Which bills are reviewable shapes what legislators hear. Selection follows [01](
 ### Actions
 | Action | Who | Logged |
 | --- | --- | --- |
-| Flag content | Any signed-in user, stewards | Aggregate only |
+| Flag content | Any signed-in user, stewards, except on their own item (operator, 2026-11-28) | Aggregate only |
 | Remove content | Moderators | Yes, with reason |
 | Suspend account | Moderators | Yes, with reason |
 | Restore after appeal | Community panel | Yes, with outcome |
+| Confirm before acting | Every moderator action (remove, suspend, dismiss, undo) asks for confirmation in a popup first, with and without scripts (operator, 2026-11-29) | — |
+| Remove a steward note | Moderators | Yes, with reason; the steward action's log entry stays and shows "note removed" (the one field of a log entry that changes; M2-25) |
+| Undo one's own action (restore a removed item, lift a suspension) | The moderator who acted, from their own action history: a removed comment within 24 hours, a removed suggested edit within 7 days, a suspension within 6 months (operator, 2026-11-29). A removed thread uses the comment window. Restoring does not reopen flags; a dismissal cannot be undone. A removal from anywhere upholds every open flag on the item (M2-24) | Yes, with reason |
 
 ### Log and appeals
 - Every removal and suspension is recorded in a **public moderation log** with a reason referencing a published rule.

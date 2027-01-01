@@ -14,7 +14,9 @@ Never run `tofu apply` from this repository. The shared Artifact Registry and th
 
 ## Cloud runbook
 
-Jobs in a deployed environment are run by hand: M1 has no schedules. The operator starts each one with `gcloud run jobs execute`. Each execution takes its own flags, and the `--args` override applies to that one execution only. Placeholders: `<project>` and `<region>` belong to the environment, and `<src-bucket>` and `<dst-bucket>` are the data buckets of two environments.
+M2 adds two schedules (Cloud Scheduler, through `cloud_run_job`'s `schedule` input): `job-batcher` hourly and `job-notify` every 5 minutes. Every other job is run by hand. Secret values (the Neon DSN, the Google and Facebook client secrets, the VAPID private key) are added by the operator as versions of the empty secrets from `modules/gcp/secret`, never through OpenTofu; an agent prints the command, for example `gcloud secrets versions add <secret> --project <project> --data-file=-`. Neon itself is created by hand.
+
+Jobs started by hand: The operator starts each one with `gcloud run jobs execute`. Each execution takes its own flags, and the `--args` override applies to that one execution only. Placeholders: `<project>` and `<region>` belong to the environment, and `<src-bucket>` and `<dst-bucket>` are the data buckets of two environments.
 
 ```sh
 gcloud run jobs execute <job> --project <project> --region <region> --wait --args=<flag>,<value>,...

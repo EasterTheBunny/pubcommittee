@@ -15,13 +15,27 @@ import (
 
 var snakeCase = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
 
+const (
+	serviceWrite = "write-api"
+	cacheNever   = "never"
+	userClass    = "user"
+)
+
 // textProps are property names that hold prose; a schema with one must either
-// carry a content class (x-carries-text) or inherit it (x-inherits-meta).
+// carry a content class (x-carries-text), inherit it (x-inherits-meta), or be
+// a request body that declares the class the server stamps (x-input).
 func textProps() []string {
 	return []string{
 		"text", "title", "headline", "what_changes", "why_it_matters", "reason",
 		"notice", "rules", "heading", "exclusion_reason",
+		"body", "replacement", "display_name", "short_form",
 	}
+}
+
+// summaryProps are property names that are summary or preview fields: they
+// carry only official or platform text, never user text (design/10).
+func summaryProps() []string {
+	return []string{"summary", "preview", "headline", "short_form", "snippet", "excerpt", "one_line", "card_title"}
 }
 
 // flatten returns every property and required name of s, following allOf.
@@ -64,6 +78,13 @@ func carriesText(s *openapi3.Schema) bool {
 	return slices.ContainsFunc(s.AllOf, func(sub *openapi3.SchemaRef) bool { return carriesText(sub.Value) })
 }
 
+// allowsUser reports whether the content_class of s (through allOf) can be user.
+func allowsUser(s *openapi3.Schema) bool {
+	props, _ := flatten(s)
+	cc, ok := props["content_class"]
+	return ok && slices.Contains(cc.Value.Enum, any(userClass))
+}
+
 func TestEveryTextSchemaDeclaresContentClass(t *testing.T) {
 	t.Parallel()
 	doc := loadSpec(t)
@@ -78,16 +99,28 @@ func checkTextSchema(t *testing.T, name string, s *openapi3.Schema) {
 	carries := carriesText(s)
 	inherits := hasExt(s, "x-inherits-meta") || s.Extensions["x-exempt-content-class"] != nil
 	hasText := slices.ContainsFunc(textProps(), func(p string) bool { _, ok := props[p]; return ok })
+	if hasInput(s) {
+		class := s.Extensions["x-content-class"]
+		if class != userClass && class != "platform" {
+			t.Errorf("request schema %s must declare x-content-class user or platform, has %v", name, class)
+		}
+		return
+	}
 	if hasText && !carries && !inherits {
 		t.Errorf("schema %s has a text property but neither x-carries-text nor x-inherits-meta", name)
 	}
-	if !carries {
-		return
+	if carries {
+		checkRecordMeta(t, name, required)
 	}
+}
+
+// checkRecordMeta holds a record that carries text to the provenance fields.
+func checkRecordMeta(t *testing.T, name string, required map[string]bool) {
+	t.Helper()
 	if !required["content_class"] {
 		t.Errorf("schema %s carries text but does not require content_class", name)
 	}
-	if slices.Contains([]string{"ClassedText", "AsAmendedPreview", "Statement"}, name) {
+	if slices.Contains([]string{"ClassedText", "AsAmendedPreview", "Statement", "UserText", "StewardNote"}, name) {
 		return
 	}
 	for _, f := range []string{"version", "as_of", "provenance"} {
@@ -97,11 +130,13 @@ func checkTextSchema(t *testing.T, name string, s *openapi3.Schema) {
 	}
 }
 
+func hasInput(s *openapi3.Schema) bool { return hasExt(s, "x-input") }
+
 func TestSummaryClassesExcludeUser(t *testing.T) {
 	t.Parallel()
 	doc := loadSpec(t)
 	for _, v := range doc.Components.Schemas["TrustedContentClass"].Value.Enum {
-		if v == "user" {
+		if v == userClass {
 			t.Fatal("TrustedContentClass allows user text")
 		}
 	}
@@ -109,32 +144,112 @@ func TestSummaryClassesExcludeUser(t *testing.T) {
 	if meta.Ref != "#/components/schemas/TrustedContentClass" {
 		t.Fatalf("Meta.content_class refers to %q, want TrustedContentClass", meta.Ref)
 	}
+	um := doc.Components.Schemas["UserMeta"].Value.Properties["content_class"]
+	if um.Ref != "#/components/schemas/UserContentClass" || len(um.Value.Enum) != 1 || um.Value.Enum[0] != userClass {
+		t.Fatalf("UserMeta.content_class must be exactly user, got %q %v", um.Ref, um.Value.Enum)
+	}
+}
+
+// TestSummaryFieldsNeverAllowUser fails when a summary or preview field can
+// hold user text: the field's owner is a user record, or the field is itself
+// user-classed or a UserText quotation.
+func TestSummaryFieldsNeverAllowUser(t *testing.T) {
+	t.Parallel()
+	doc := loadSpec(t)
+	userSchemas := map[string]bool{}
+	for name, ref := range doc.Components.Schemas {
+		if allowsUser(ref.Value) {
+			userSchemas[name] = true
+		}
+	}
+	for _, want := range []string{"Comment", "Suggestion", "SuggestionRevision", "Me", "UserMeta", "UserText"} {
+		if !userSchemas[want] {
+			t.Errorf("%s should be a user-class schema", want)
+		}
+	}
+	for name, ref := range doc.Components.Schemas {
+		checkSummaryFields(t, name, ref.Value, userSchemas)
+	}
+}
+
+func checkSummaryFields(t *testing.T, name string, s *openapi3.Schema, userSchemas map[string]bool) {
+	t.Helper()
+	props, _ := flatten(s)
+	for _, field := range summaryProps() {
+		p, ok := props[field]
+		if !ok {
+			continue
+		}
+		if userSchemas[name] {
+			t.Errorf("schema %s is user-class and has summary field %s", name, field)
+		}
+		if userSchemas[strings.TrimPrefix(p.Ref, "#/components/schemas/")] || allowsUser(p.Value) {
+			t.Errorf("summary field %s.%s allows user text", name, field)
+		}
+	}
 }
 
 func TestPathsAndOperations(t *testing.T) {
 	t.Parallel()
 	doc := loadSpec(t)
+	ids := map[string]string{}
 	for path, item := range doc.Paths.Map() {
 		checkPath(t, path, item)
+		for method, op := range item.Operations() {
+			if prev, dup := ids[op.OperationID]; dup {
+				t.Errorf("operationId %s is used by %s and %s %s", op.OperationID, prev, method, path)
+			}
+			ids[op.OperationID] = method + " " + path
+			service := serviceOf(op)
+			if service != "read-api" && service != serviceWrite {
+				t.Errorf("%s %s has x-service %q", method, path, service)
+			}
+			for _, p := range slices.Concat(item.Parameters, op.Parameters) {
+				checkParam(t, method+" "+path, p.Value)
+			}
+			if service == serviceWrite {
+				checkWriteOperation(t, method, path, op)
+			} else {
+				checkReadOperation(t, method, path, op)
+			}
+		}
 	}
 }
 
-func checkPath(t *testing.T, path string, item *openapi3.PathItem) {
-	t.Helper()
-	if !strings.HasPrefix(path, "/v1") || strings.Contains(strings.ToLower(path), "author") {
-		t.Errorf("path %s is outside /v1 or addresses authors", path)
+func serviceOf(op *openapi3.Operation) string {
+	if s, ok := op.Extensions["x-service"].(string); ok {
+		return s
 	}
-	op := item.Operations()[http.MethodGet]
-	if len(item.Operations()) != 1 || op == nil {
-		t.Errorf("path %s must have exactly one GET operation", path)
+	return "read-api"
+}
+
+func checkPath(t *testing.T, path string, _ *openapi3.PathItem) {
+	t.Helper()
+	if !strings.HasPrefix(path, "/v1") && !strings.HasPrefix(path, "/auth/") {
+		t.Errorf("path %s is outside /v1 and /auth", path)
+	}
+	lower := strings.ToLower(path)
+	for _, banned := range []string{"author", "account", "pseudonym", "reporter", "user"} {
+		if strings.Contains(lower, banned) {
+			t.Errorf("path %s addresses %ss", path, banned)
+		}
+	}
+}
+
+func checkReadOperation(t *testing.T, method, path string, op *openapi3.Operation) {
+	t.Helper()
+	if method != http.MethodGet {
+		t.Errorf("%s %s: read-api serves GET only", method, path)
 		return
 	}
-	for _, p := range slices.Concat(item.Parameters, op.Parameters) {
-		checkParam(t, path, p.Value)
+	if strings.HasPrefix(path, "/auth/") {
+		t.Errorf("GET %s: sign-in routes belong to write-api", path)
 	}
 	checkResponses(t, path, op)
-	if _, has := op.Extensions["x-cache"]; !has {
-		t.Errorf("GET %s lacks x-cache", path)
+	switch op.Extensions["x-cache"] {
+	case "immutable", "short", "batch":
+	default:
+		t.Errorf("GET %s has x-cache %v; read-api routes use immutable, short, or batch", path, op.Extensions["x-cache"])
 	}
 }
 
@@ -152,10 +267,128 @@ func checkResponses(t *testing.T, path string, op *openapi3.Operation) {
 	}
 }
 
-func checkParam(t *testing.T, path string, p *openapi3.Parameter) {
+// checkWriteOperation holds write-api operations to the barrier rules: never
+// cacheable, session cookie, Origin and anti-forgery headers on every
+// state-changing call, JSON bodies only, and the error problems.
+func checkWriteOperation(t *testing.T, method, path string, op *openapi3.Operation) {
 	t.Helper()
-	if strings.Contains(strings.ToLower(p.Name), "author") {
-		t.Errorf("GET %s filters by author via %s", path, p.Name)
+	where := method + " " + path
+	if op.Extensions["x-cache"] != cacheNever {
+		t.Errorf("%s: write-api operations have x-cache never, got %v", where, op.Extensions["x-cache"])
+	}
+	for _, code := range []string{"429", "503"} {
+		if op.Responses.Value(code) == nil {
+			t.Errorf("%s lacks a %s response", where, code)
+		}
+	}
+	if op.Responses.Value("304") != nil {
+		t.Errorf("%s answers 304; write-api responses are never cached", where)
+	}
+	checkWriteResponses(t, where, op)
+	if method != http.MethodGet {
+		checkStateChange(t, where, op)
+	}
+	checkRoles(t, where, op)
+}
+
+func checkWriteResponses(t *testing.T, where string, op *openapi3.Operation) {
+	t.Helper()
+	for code, resp := range op.Responses.Map() {
+		if !strings.HasPrefix(code, "2") && !strings.HasPrefix(code, "3") {
+			continue
+		}
+		if h := resp.Value.Headers["Cache-Control"]; h == nil || h.Ref != "#/components/headers/NoStore" {
+			t.Errorf("%s %s does not document Cache-Control: private, no-store", where, code)
+		}
+		if _, has := resp.Value.Headers["ETag"]; has {
+			t.Errorf("%s %s documents an ETag; write-api responses are never cached", where, code)
+		}
+		checkNoTotals(t, where, resp.Value)
+	}
+}
+
+// checkNoTotals fails when a write response carries a count: no write reveals
+// a current total (design/03, M2-07).
+func checkNoTotals(t *testing.T, where string, resp *openapi3.Response) {
+	t.Helper()
+	for _, mt := range resp.Content {
+		if mt.Schema == nil {
+			continue
+		}
+		props, _ := flatten(mt.Schema.Value)
+		for _, bad := range []string{"published", "suppressed", "fewer_than", "count", "total", "support_count", "oppose_count"} {
+			if _, has := props[bad]; has {
+				t.Errorf("%s response carries %s: a write must not reveal a count", where, bad)
+			}
+		}
+	}
+}
+
+func checkStateChange(t *testing.T, where string, op *openapi3.Operation) {
+	t.Helper()
+	names := map[string]bool{}
+	for _, p := range op.Parameters {
+		names[p.Ref] = true
+	}
+	for _, ref := range []string{"#/components/parameters/OriginHeader", "#/components/parameters/CsrfHeader"} {
+		if !names[ref] {
+			t.Errorf("%s does not require %s", where, ref)
+		}
+	}
+	if op.Security == nil || !slices.ContainsFunc(*op.Security, func(r openapi3.SecurityRequirement) bool {
+		_, ok := r["sessionCookie"]
+		return ok
+	}) {
+		t.Errorf("%s does not require the session cookie", where)
+	}
+	for _, code := range []string{"401", "403"} {
+		if op.Responses.Value(code) == nil {
+			t.Errorf("%s lacks a %s response", where, code)
+		}
+	}
+	if op.RequestBody != nil {
+		checkRequestBody(t, where, op)
+	}
+}
+
+func checkRequestBody(t *testing.T, where string, op *openapi3.Operation) {
+	t.Helper()
+	for ctype := range op.RequestBody.Value.Content {
+		if ctype != "application/json" {
+			t.Errorf("%s accepts %s; writes take JSON only", where, ctype)
+		}
+	}
+	if op.Responses.Value("415") == nil {
+		t.Errorf("%s lacks a 415 response", where)
+	}
+	if op.RequestBody.Value.Required && op.Responses.Value("400") == nil {
+		t.Errorf("%s lacks a 400 response", where)
+	}
+}
+
+func checkRoles(t *testing.T, where string, op *openapi3.Operation) {
+	t.Helper()
+	roles, ok := op.Extensions["x-roles"].([]any)
+	if !ok {
+		return
+	}
+	for _, r := range roles {
+		if !slices.Contains([]any{"steward", "moderator", "office"}, r) {
+			t.Errorf("%s names unknown role %v", where, r)
+		}
+	}
+	if op.Responses.Value("403") == nil {
+		t.Errorf("%s needs a role but lacks a 403 response", where)
+	}
+}
+
+func checkParam(t *testing.T, where string, p *openapi3.Parameter) {
+	t.Helper()
+	lower := strings.ToLower(p.Name)
+	for _, banned := range []string{"author", "account", "pseudonym", "reporter", "user"} {
+		if strings.Contains(lower, banned) {
+			t.Errorf("%s filters or addresses by %s via %s", where, banned, p.Name)
+		}
 	}
 }
 
@@ -176,7 +409,10 @@ func TestProblemTypes(t *testing.T) {
 	t.Parallel()
 	doc := loadSpec(t)
 	enum := doc.Components.Schemas["Problem"].Value.Properties["type"].Value.Enum
-	want := []string{"not-found", "conflict", "invalid", "rate-limited", "unavailable"}
+	want := []string{
+		"not-found", "conflict", "invalid", "rate-limited", "unavailable",
+		"unauthorized", "forbidden", "barrier-refused",
+	}
 	if len(enum) != len(want) {
 		t.Fatalf("problem types %v, want %v", enum, want)
 	}
@@ -185,6 +421,39 @@ func TestProblemTypes(t *testing.T) {
 			t.Errorf("problem type /problems/%s missing", w)
 		}
 	}
+}
+
+// TestNoAccountOrKeyFields fails when any schema exposes an account id, a
+// keyed hash, or a timestamp finer than a day on a review item or signal.
+func TestNoAccountOrKeyFields(t *testing.T) {
+	t.Parallel()
+	doc := loadSpec(t)
+	for name, ref := range doc.Components.Schemas {
+		props, _ := flatten(ref.Value)
+		for p := range props {
+			if forbiddenField(p) {
+				t.Errorf("schema %s has property %s: no account id, keyed hash, or exact time", name, p)
+			}
+		}
+	}
+	for _, name := range []string{
+		"Comment", "Thread", "Suggestion", "SuggestionRevision", "MySignalEntry", "SignalReceipt",
+		"Flag", "FlagReceipt", "Notification", "Me",
+	} {
+		props, _ := flatten(doc.Components.Schemas[name].Value)
+		for p, ref := range props {
+			if p != "as_of" && ref.Value.Format == "date-time" {
+				t.Errorf("schema %s property %s is a time of day; public timestamps are days", name, p)
+			}
+		}
+	}
+}
+
+func forbiddenField(p string) bool {
+	if p == "account_id" || p == "updated_at" || strings.HasPrefix(p, "created") {
+		return true
+	}
+	return strings.HasSuffix(p, "_key") && p != "public_key"
 }
 
 func TestEveryM1RoutePresent(t *testing.T) {
@@ -200,14 +469,61 @@ func TestEveryM1RoutePresent(t *testing.T) {
 		"/v1/selection-policy", "/v1/selection-policy/{version}", "/v1/moderation-log",
 		"/v1/feed", "/v1/exports", "/v1/exports/{export}",
 	} {
-		if doc.Paths.Value(p) == nil {
+		item := doc.Paths.Value(p)
+		if item == nil {
 			t.Errorf("route %s missing from the spec", p)
+			continue
+		}
+		if item.Get == nil || serviceOf(item.Get) != "read-api" {
+			t.Errorf("route %s lost its read-api GET", p)
 		}
 	}
-	for p := range doc.Paths.Map() {
-		for _, banned := range []string{"/auth", "/me", "/signals", "/threads", "/suggestions", "/briefs", "/snapshots", "/steward"} {
-			if strings.HasPrefix(p, "/v1"+banned) || strings.HasPrefix(p, banned) {
-				t.Errorf("route %s belongs to a later milestone or another service", p)
+}
+
+func TestEveryM2RoutePresent(t *testing.T) {
+	t.Parallel()
+	doc := loadSpec(t)
+	for route, methods := range map[string][]string{
+		"/v1/bills/{bill}/v/{version}/review":      {http.MethodGet},
+		"/v1/bills/{bill}/v/{version}/threads":     {http.MethodGet},
+		"/v1/bills/{bill}/v/{version}/suggestions": {http.MethodGet},
+		"/v1/threads":                          {http.MethodPost},
+		"/v1/threads/{id}":                     {http.MethodGet},
+		"/v1/threads/{id}/comments":            {http.MethodGet, http.MethodPost},
+		"/v1/comments/{id}":                    {http.MethodDelete},
+		"/v1/suggestions":                      {http.MethodPost},
+		"/v1/suggestions/{id}":                 {http.MethodGet, http.MethodDelete},
+		"/v1/suggestions/{id}/revisions":       {http.MethodGet, http.MethodPost},
+		"/v1/signals/{kind}/{id}":              {http.MethodPut, http.MethodDelete},
+		"/v1/markup-requests/{bill}":           {http.MethodPut, http.MethodDelete},
+		"/v1/snapshots/bills/{bill}":           {http.MethodGet},
+		"/v1/snapshots/items/{kind}/{id}":      {http.MethodGet},
+		"/v1/briefs/{bill}":                    {http.MethodGet},
+		"/v1/flags":                            {http.MethodPost},
+		"/v1/me":                               {http.MethodGet, http.MethodPut},
+		"/v1/me/signals":                       {http.MethodGet},
+		"/v1/me/notifications":                 {http.MethodGet},
+		"/v1/me/notifications/read":            {http.MethodPost},
+		"/v1/me/push-subscriptions":            {http.MethodPut},
+		"/v1/me/push-subscriptions/{id}":       {http.MethodDelete},
+		"/v1/push/public-key":                  {http.MethodGet},
+		"/v1/steward/suggestions/{id}/actions": {http.MethodPost},
+		"/v1/moderator/flags":                  {http.MethodGet},
+		"/v1/moderator/flags/{id}/dismissal":   {http.MethodPost},
+		"/v1/moderator/removals":               {http.MethodPost},
+		"/v1/moderator/suspensions":            {http.MethodPost},
+		"/auth/{provider}/start":               {http.MethodGet},
+		"/auth/{provider}/callback":            {http.MethodGet},
+		"/auth/signout":                        {http.MethodPost},
+	} {
+		item := doc.Paths.Value(route)
+		if item == nil {
+			t.Errorf("route %s missing from the spec", route)
+			continue
+		}
+		for _, m := range methods {
+			if item.GetOperation(m) == nil {
+				t.Errorf("%s %s missing from the spec", m, route)
 			}
 		}
 	}

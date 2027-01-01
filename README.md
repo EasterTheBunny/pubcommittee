@@ -117,7 +117,7 @@ For a question not covered above, follow these steps in order:
 
 ## Run the app
 
-The whole app runs locally in Docker (Docker with Compose v2 is the only requirement): the web app, `read-api`, `admin-api`, and an OpenTelemetry Collector, over a data directory filled from the example bills in `fixtures/`. No cloud account and no model calls; explanations and summaries come from the fake generator.
+The whole app runs locally in Docker (Docker with Compose v2 is the only requirement): the web app, `read-api`, `write-api`, `admin-api`, Postgres, and an OpenTelemetry Collector, over a data directory filled from the example bills in `fixtures/`. No cloud account and no model calls; explanations and summaries come from the fake generator.
 
 ```sh
 scripts/local.sh build    # build every image
@@ -131,8 +131,10 @@ scripts/local.sh test     # acceptance checks against the running app (start it 
 | Web app | http://localhost:3000 |
 | `read-api` | http://localhost:8080 (spec at `/v1/openapi.yaml`) |
 | `admin-api` | http://localhost:8081, for `pubctl` ([cmd/pubctl/README.md](cmd/pubctl/README.md)) |
+| `write-api` | http://localhost:8082: sign-in, sessions, writes. Sign-in goes to the stand-in provider's account picker; no real provider account is used |
+| Postgres | 127.0.0.1:15432, data in the `pg-data` volume (kept by `down`) |
 
-- **First run.** `up` fills `.local-data/` when it is empty: US Code provisions, selection policy v1, the 200-bill catalog sample, the three exit bills with every version, citations and comparisons, generated explanations, exports, and the change feed. `scripts/local.sh seed` refills it on demand.
+- **First run.** `up` fills `.local-data/` when it is empty: US Code provisions, selection policy v1, the 200-bill catalog sample, the three exit bills with every version, citations and comparisons, generated explanations, exports, and the change feed. `scripts/local.sh seed` refills it on demand and creates the test accounts on the stand-in provider: a tester, a steward, and a moderator.
 - **In the background.** `scripts/local.sh up -d` returns once every service is healthy; stop it with `scripts/local.sh down`.
 - **Start over.** Your data stays in `.local-data/` (git-ignored) across runs. Delete that directory to start from the example data again.
 - **Settings.** `COMPOSE_PROJECT` names the Compose project (default `pubcommittee`). `RATE_LIMITS` overrides `read-api`'s limits, which the script lifts for a single local user.

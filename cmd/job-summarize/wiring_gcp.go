@@ -24,17 +24,17 @@ var errNoOfflineGenerator = errors.New(
 // (Application Default Credentials), no API key. Otherwise a generator that
 // refuses every call, so only a dry run works and no model is ever reached.
 // It never imports a local-only adapter (depguard, test/ci/deps.sh).
-func wire(tel *telemetry.Telemetry, cfg config) (data.PlatformPorts, data.Generator, error) {
+func wire(tel *telemetry.Telemetry, cfg config) (data.GenerationPorts, data.Generator, error) {
 	ctx := context.Background()
 	gen, err := gcpGenerator(ctx, cfg, os.Getenv, claude.NewGoogleCloud)
 	if err != nil {
-		return data.PlatformPorts{}, nil, err
+		return data.GenerationPorts{}, nil, err
 	}
 	p, err := cloudports.Open(ctx, cloudports.GCP, os.Getenv)
 	if err != nil {
-		return data.PlatformPorts{}, nil, fmt.Errorf("cloud ports: %w", err)
+		return data.GenerationPorts{}, nil, fmt.Errorf("cloud ports: %w", err)
 	}
-	return tel.WrapPlatform("gcp", p.Platform()), tel.WrapGenerator(cfg.Generator, gen), nil
+	return tel.WrapPlatform("gcp", p.Platform()).Generation(), tel.WrapGenerator(cfg.Generator, gen), nil
 }
 
 // newClaudeFunc builds the Claude client; a parameter so tests never build one.

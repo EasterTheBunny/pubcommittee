@@ -14,6 +14,8 @@ func LogDay(t time.Time) time.Time {
 func CoarseLogEntry(e LogEntry) LogEntry {
 	e.At = LogDay(e.At)
 	e.Seq = 0
+	// A moderator may mark the note removed after the entry is stored; a replay of the entry is still the same entry.
+	e.NoteRemoved = false
 	return e
 }
 

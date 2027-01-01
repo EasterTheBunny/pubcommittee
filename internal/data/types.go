@@ -27,6 +27,8 @@ const (
 	ProvenanceBillOnly       Provenance = "bill-only"
 	ProvenanceSource         Provenance = "source"
 	ProvenanceStewardEntered Provenance = "steward-entered"
+	// ProvenanceUserWritten marks a record a person wrote (review items).
+	ProvenanceUserWritten Provenance = "user-written"
 )
 
 // Meta is carried by every content record that holds text.
@@ -357,10 +359,19 @@ type LogEntry struct {
 	// change (the last public name, for a removal). Actor is then the
 	// approving operator.
 	Operator *LogOperator `json:"operator,omitempty"`
+	// ActorRole is the stable public role id of the steward or moderator who
+	// took the action (M2-00); the operator holds the mapping to a person.
+	// Empty for entries no steward or moderator made.
+	ActorRole string `json:"actor_role,omitempty"`
 	// Bootstrap marks a roster entry of the very first roster, which needs
 	// no approving operator.
 	Bootstrap bool `json:"bootstrap,omitempty"`
-	Meta      Meta `json:"meta"`
+	// Note is the optional public steward note of a steward action (M2-25): plain user text, at most 500
+	// characters, said under the steward's role id. NoteRemoved is set when a moderator removed the note; the
+	// entry and the action stay, the note is no longer served.
+	Note        string `json:"note,omitempty"`
+	NoteRemoved bool   `json:"note_removed,omitempty"`
+	Meta        Meta   `json:"meta"`
 }
 
 // LogOperator is an administrator as the public log names one.

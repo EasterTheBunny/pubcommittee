@@ -9,41 +9,11 @@ export interface Placeholder {
 }
 
 export const placeholders = {
-	'share-social': {
-		title: 'Post to social networks',
-		milestone: 'M2',
-		doc: 'design/06-sharing.md',
-		body: 'Opens the network’s share dialog with a preview card of the shared text and a link pinned to this version. If the text changes later, the link opens on these words with a notice.'
-	},
-	'share-message': {
-		title: 'Send in a messaging app',
-		milestone: 'M2',
-		doc: 'design/06-sharing.md',
-		body: 'Hands the link and quote to the device share sheet or a messaging app. Link previews show the same card.'
-	},
-	'share-image': {
-		title: 'Download a quote card image',
-		milestone: 'M2',
-		doc: 'design/06-sharing.md',
-		body: 'Saves the preview card as an image for platforms that strip link previews. Includes the citation and a short link.'
-	},
 	'share-embed': {
 		title: 'Embed on a website',
 		milestone: 'M4',
 		doc: 'design/06-sharing.md',
 		body: 'Gives a snippet that renders the quoted lines with live support counts. Under consideration for a later milestone.'
-	},
-	'signin-google': {
-		title: 'Google sign-in',
-		milestone: 'M2',
-		doc: 'design/08-onboarding-and-verification.md',
-		body: 'Creates your account only. Location comes from a US IP or device check, asked once with consent. A higher tier never adds weight to your support.'
-	},
-	'signin-facebook': {
-		title: 'Facebook sign-in',
-		milestone: 'M2',
-		doc: 'design/08-onboarding-and-verification.md',
-		body: 'Creates your account only. Facebook city data is too coarse for districts, so location comes from IP or device checks.'
 	},
 	'address-confirm': {
 		title: 'Address confirmation',
@@ -69,23 +39,11 @@ export const placeholders = {
 		doc: 'design/05-roles-and-stewardship.md',
 		body: 'Stewards review automatic explanations, fix errors, and resolve citations the parser could not match. Every correction is signed and public.'
 	},
-	reanchor: {
-		title: 'Re-anchor a stale suggestion',
-		milestone: 'M2',
-		doc: 'design/02-versions-and-review-lifecycle.md',
-		body: 'The author moves the suggestion onto the new version’s text. If its meaning holds, support carries over and supporters are notified so they can withdraw. If not, support resets.'
-	},
 	'revision-history': {
 		title: 'Revision history',
 		milestone: 'M2',
 		doc: 'design/03-review-features-and-support.md',
 		body: 'Every revision of a suggestion is kept and viewable. A revision that changes meaning resets support.'
-	},
-	'wording-fix': {
-		title: 'Offer a wording fix',
-		milestone: 'M2',
-		doc: 'design/05-roles-and-stewardship.md',
-		body: 'A steward proposes cleaner legislative drafting. The author decides whether to accept it. Support is kept on a minor fix.'
 	},
 	'combine-duplicates': {
 		title: 'Combine duplicates',
@@ -135,24 +93,6 @@ export const placeholders = {
 		doc: 'design/07-legislator-brief-and-responses.md',
 		body: 'When a new official version matches a citizen suggestion, everyone who supported it is notified.'
 	},
-	notifications: {
-		title: 'Notifications',
-		milestone: 'M2',
-		doc: 'design/02-versions-and-review-lifecycle.md',
-		body: 'Supporters hear about new versions, re-anchored suggestions, office responses and matching amendments.'
-	},
-	'moderation-remove': {
-		title: 'Remove content',
-		milestone: 'M2',
-		doc: 'design/09-integrity-moderation-and-privacy.md',
-		body: 'Moderators remove only content that breaks published rules: threats, harassment, personal data, spam. Every removal is logged with a reason and can be appealed.'
-	},
-	'moderation-log': {
-		title: 'Public moderation log',
-		milestone: 'M2',
-		doc: 'design/09-integrity-moderation-and-privacy.md',
-		body: 'Every removal and suspension is published with the rule it cites, without republishing the removed content.'
-	},
 	audit: {
 		title: 'Independent audit',
 		milestone: 'M4',
@@ -164,12 +104,6 @@ export const placeholders = {
 		milestone: 'M1',
 		doc: 'design/10-machine-access.md',
 		body: 'Every page gets a structured form, plus bulk exports, a change feed, and a read-only agent tool interface. Machines can read everything the public can; nothing lets software write on a person’s behalf. User content is always labelled as such. Line ranges already have their own address, e.g. /bills/us-119-hr-4127/v/eh/s/s4/l/1-3.'
-	},
-	'count-batching': {
-		title: 'Counts update in batches',
-		milestone: 'M2',
-		doc: 'design/11-ai-security.md',
-		body: 'Published counts change at a fixed interval, never the moment someone acts, so a change cannot be tied to one person. Small counts show as “fewer than N”.'
 	},
 	'automation-disclosure': {
 		title: 'Automation disclosure',
@@ -194,12 +128,6 @@ export const placeholders = {
 		milestone: 'M2',
 		doc: 'design/01-bill-ingestion-and-display.md',
 		body: 'Optional. You see the outcome on your own requests when signed in. An email is sent only if you add one for this request, and the record is deleted once sent.'
-	},
-	'push-delivery': {
-		title: 'Device notifications by Web Push',
-		milestone: 'M2',
-		doc: 'design/08-onboarding-and-verification.md',
-		body: 'Turning notifications on subscribes this device. After each count batch, the server checks your own items against public updates and sends a content-free “You have updates” message. No email or phone number is needed, and no list of who supported what is kept.'
 	},
 	'district-breakdown': {
 		title: 'District breakdowns',

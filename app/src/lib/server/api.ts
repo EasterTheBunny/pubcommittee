@@ -9,6 +9,40 @@ export const readApiUrl = () =>
 /** Where browsers and machines find the same resources (rel="alternate", 303); defaults to the read URL. */
 export const publicApiUrl = () => (process.env.PUBLIC_API_URL ?? readApiUrl()).replace(/\/$/, '');
 
+/** Where browsers reach write-api: sign-in, the forms, and the signed-in pages (M2-15). Links only; the web host never calls it. */
+export const writeApiUrl = () =>
+	(process.env.PUBLIC_WRITE_API_URL ?? 'http://localhost:8082').replace(/\/$/, '');
+
+/** Where this server reads write-api's public push key (one GET, no cookie); defaults to the public address. */
+export const writeApiInternalUrl = () =>
+	(process.env.WRITE_API_URL ?? writeApiUrl()).replace(/\/$/, '');
+
+/** The provisional default of write-api's SUGGESTION_MAX_LINES, used until write-api answers. */
+const DEFAULT_SUGGESTION_LINES = 3;
+let suggestionLines: { until: number; value: number } | null = null;
+
+/**
+ * The most lines a suggested edit may cover without the steward role (0 is no limit), as write-api says in
+ * its public `GET /v1/me` (M2-19; tuned from tester sessions, so never hard-coded). One request a minute at
+ * most, no cookie; when write-api cannot be reached the page uses the provisional default and the person's
+ * own `GET /v1/me` corrects it with scripts.
+ */
+export async function suggestionMaxLines(f: typeof fetch = fetch): Promise<number> {
+	if (suggestionLines && suggestionLines.until > Date.now()) return suggestionLines.value;
+	let value = suggestionLines?.value ?? DEFAULT_SUGGESTION_LINES;
+	try {
+		const res = await f(`${writeApiInternalUrl()}/v1/me`, { signal: AbortSignal.timeout(2000) });
+		if (res.ok) {
+			const n = ((await res.json()) as { suggestion_max_lines?: number }).suggestion_max_lines;
+			if (typeof n === 'number' && Number.isInteger(n) && n >= 0) value = n;
+		}
+	} catch {
+		// Keep the last value, or the default.
+	}
+	suggestionLines = { until: Date.now() + 60_000, value };
+	return value;
+}
+
 export type Problem = components['schemas']['Problem'];
 
 export type ApiResult<T> =
@@ -120,6 +154,26 @@ export const readApi = {
 			f,
 			`/v1/bills/${enc(bill)}/v/${enc(version)}/compare/${enc(other)}`
 		),
+	getThread: (f: Fetch, id: string) => apiGet<Body<'getThread'>>(f, `/v1/threads/${enc(id)}`),
+	listComments: (f: Fetch, id: string) =>
+		apiGet<Body<'listComments'>>(f, `/v1/threads/${enc(id)}/comments`, { limit: 100 }),
+	getSuggestion: (f: Fetch, id: string) =>
+		apiGet<Body<'getSuggestion'>>(f, `/v1/suggestions/${enc(id)}`),
+	listSuggestionRevisions: (f: Fetch, id: string) =>
+		apiGet<Body<'listSuggestionRevisions'>>(f, `/v1/suggestions/${enc(id)}/revisions`),
+	listThreads: (f: Fetch, bill: string, version: string) =>
+		apiGet<Body<'listThreads'>>(f, `/v1/bills/${enc(bill)}/v/${enc(version)}/threads`, {
+			limit: 200
+		}),
+	listSuggestions: (f: Fetch, bill: string, version: string) =>
+		apiGet<Body<'listSuggestions'>>(f, `/v1/bills/${enc(bill)}/v/${enc(version)}/suggestions`, {
+			limit: 200
+		}),
+	getBillSnapshot: (f: Fetch, bill: string) =>
+		apiGet<Body<'getBillSnapshot'>>(f, `/v1/snapshots/bills/${enc(bill)}`, { limit: 200 }),
+	getItemSnapshot: (f: Fetch, kind: string, id: string) =>
+		apiGet<Body<'getItemSnapshot'>>(f, `/v1/snapshots/items/${enc(kind)}/${enc(id)}`),
+	getBrief: (f: Fetch, bill: string) => apiGet<Body<'getBrief'>>(f, `/v1/briefs/${enc(bill)}`),
 	getSelectionPolicy: (f: Fetch) => apiGet<Body<'getSelectionPolicy'>>(f, '/v1/selection-policy'),
 	listModerationLog: (f: Fetch, cursor?: string) =>
 		apiGet<Body<'listModerationLog'>>(f, '/v1/moderation-log', { cursor, limit: 50 })

@@ -37,8 +37,11 @@ type Deps struct {
 	Fetcher data.BillFetcher
 	// Generator submits generation tasks; nil until M1-09 provides one.
 	Generator data.Generator
-	Auth      Authenticator
-	Config    Config
+	// Roles grants and revokes product roles; nil where the target has no
+	// private store, which makes the roles routes unavailable.
+	Roles  RoleBook
+	Auth   Authenticator
+	Config Config
 	// Source names the ingest_state key prefix, for example "govinfo".
 	Source string
 	Log    *slog.Logger
@@ -87,6 +90,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST "+PathPrefix+"/bills/{bill}/v/{version}/reparse", op(s.reparse))
 	mux.Handle("POST "+GenerationRoute, op(s.generate))
 	mux.Handle("POST "+PolicyRoute, op(s.publishPolicy))
+	mux.Handle("POST "+RolesRoute, op(s.grantRole))
+	mux.Handle("DELETE "+RolesRoute+"/{id}", op(s.revokeRole))
 	mux.Handle("GET "+FailuresRoute, op(s.failures))
 	mux.Handle("GET "+JobsRoute, op(s.jobs))
 	mux.Handle("POST "+RosterRoute, s.guard(RoleDeploy, s.roster))

@@ -51,6 +51,8 @@ func (t *Telemetry) WrapPublicRead(adapter string, g data.PublicReadPorts) data.
 		Feed:        wrapFeedReader(tm, g.Feed),
 		Exports:     wrapExportReader(tm, g.Exports),
 		Generated:   wrapGeneratedReader(tm, g.Generated),
+		Reviews:     wrapReviewReader(tm, g.Reviews),
+		Snapshots:   wrapSnapshots(tm, g.Snapshots),
 	}
 }
 
@@ -141,6 +143,16 @@ type timedModeration struct {
 func (w timedModeration) Record(ctx context.Context, e data.LogEntry) (err error) {
 	defer w.t.start(ctx, "Moderation", "Record", &err)()
 	return w.n.Record(ctx, e)
+}
+
+func (w timedModeration) GetLogEntry(ctx context.Context, id string) (r data.LogEntry, err error) {
+	defer w.t.start(ctx, "Moderation", "GetLogEntry", &err)()
+	return w.n.GetLogEntry(ctx, id)
+}
+
+func (w timedModeration) SetNoteRemoved(ctx context.Context, id string, removed bool) (err error) {
+	defer w.t.start(ctx, "Moderation", "SetNoteRemoved", &err)()
+	return w.n.SetNoteRemoved(ctx, id, removed)
 }
 
 type timedPlatformDocs struct {

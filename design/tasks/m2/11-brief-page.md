@@ -32,6 +32,14 @@ A bill's legislator brief is generated from live data and viewable as a page, so
 - For a test bill with seeded signals, the brief page lists the brief-eligible suggestions and totals from the latest batch, and matches the snapshot rows.
 - The page renders without scripts.
 
+## Decisions recorded (M2-11 local run)
+
+- Local-phase criteria pass (merged b1c61b5). The no-script page was checked with Playwright against `tests/stub-api.mjs` only; the local seed has no snapshots, so a real stack shows a brief only after `scripts/local.sh job job-batcher` runs over signals.
+- Brief data comes only from the bill's latest batch (`ListBillSnapshots`). A missing bill-signal row reads as suppressed with `fewer_than` N. Rider sections: every published `rider_tag` row of the batch, most tagged first; a suppressed one is listed as "fewer than N" (operator, 2026-11-28; design 07), changed in the M2-11 follow-up run. Suggestions are published, brief-eligible, visible and open, ordered by section then support; stale ones show against their own version. `competing` lists overlapping suggestions in the same section and version with a snapshot in the batch.
+- `top_concern` (kept by the operator, 2026-11-28; design 07): the root comment of the visible thread with the most comments on the same section, labelled `user`; ties go to the lowest id.
+- Disclosure is platform text from catalog counts (`selection.Compute`): tracked count, policy version, sponsor-party counts, administrator-selected count.
+- Not built: share of reviewers (needs a published per-bill count of distinct reviewers per batch, under the same suppression, and a brief header field); share of opposition by reason (no data or contract field). `BRIEF_MINIMUM` is 25 (operator, 2026-11-28).
+
 ## Open questions
 
 - Support-only blind spot and delivery minimum ([03 § Open questions](../../03-review-features-and-support.md#open-questions)); the prototype uses the documented example values.

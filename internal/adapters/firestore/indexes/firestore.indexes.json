@@ -39,7 +39,34 @@
       {"fieldPath": "tracked", "order": "ASCENDING"},
       {"fieldPath": "markup_status", "order": "ASCENDING"},
       {"fieldPath": "search_terms", "arrayConfig": "CONTAINS"},
-      {"fieldPath": "__name__", "order": "ASCENDING"}]}
+      {"fieldPath": "__name__", "order": "ASCENDING"}]},
+    {"collectionGroup": "review_threads", "queryScope": "COLLECTION", "fields": [
+      {"fieldPath": "version_key", "order": "ASCENDING"},
+      {"fieldPath": "id", "order": "ASCENDING"}]},
+    {"collectionGroup": "review_suggestions", "queryScope": "COLLECTION", "fields": [
+      {"fieldPath": "version_key", "order": "ASCENDING"},
+      {"fieldPath": "id", "order": "ASCENDING"}]},
+    {"collectionGroup": "review_comments", "queryScope": "COLLECTION", "fields": [
+      {"fieldPath": "thread_id", "order": "ASCENDING"},
+      {"fieldPath": "seq", "order": "ASCENDING"}]},
+    {"collectionGroup": "review_revisions", "queryScope": "COLLECTION", "fields": [
+      {"fieldPath": "suggestion_id", "order": "ASCENDING"},
+      {"fieldPath": "revision", "order": "ASCENDING"}]},
+    {"collectionGroup": "snapshots", "queryScope": "COLLECTION", "fields": [
+      {"fieldPath": "item_key", "order": "ASCENDING"},
+      {"fieldPath": "batch_key", "order": "DESCENDING"}]},
+    {"collectionGroup": "snapshots", "queryScope": "COLLECTION", "fields": [
+      {"fieldPath": "bill", "order": "ASCENDING"},
+      {"fieldPath": "batch_key", "order": "DESCENDING"}]},
+    {"collectionGroup": "snapshots", "queryScope": "COLLECTION", "fields": [
+      {"fieldPath": "bill", "order": "ASCENDING"},
+      {"fieldPath": "batch_key", "order": "ASCENDING"},
+      {"fieldPath": "item_key", "order": "ASCENDING"}]},
+    {"collectionGroup": "snapshots", "queryScope": "COLLECTION", "fields": [
+      {"fieldPath": "bill", "order": "ASCENDING"},
+      {"fieldPath": "batch_key", "order": "ASCENDING"},
+      {"fieldPath": "kind", "order": "ASCENDING"},
+      {"fieldPath": "item_key", "order": "ASCENDING"}]}
   ],
   "fieldOverrides": [
     {"collectionGroup": "bills", "fieldPath": "body", "indexes": []},
@@ -48,6 +75,11 @@
     {"collectionGroup": "explanations", "fieldPath": "body", "indexes": []},
     {"collectionGroup": "generations", "fieldPath": "body", "indexes": []},
     {"collectionGroup": "moderation_log", "fieldPath": "body", "indexes": []},
-    {"collectionGroup": "ingest_state", "fieldPath": "body", "indexes": []}
+    {"collectionGroup": "ingest_state", "fieldPath": "body", "indexes": []},
+    {"collectionGroup": "review_threads", "fieldPath": "body", "indexes": []},
+    {"collectionGroup": "review_comments", "fieldPath": "body", "indexes": []},
+    {"collectionGroup": "review_suggestions", "fieldPath": "body", "indexes": []},
+    {"collectionGroup": "review_revisions", "fieldPath": "body", "indexes": []},
+    {"collectionGroup": "snapshots", "fieldPath": "body", "indexes": []}
   ]
 }

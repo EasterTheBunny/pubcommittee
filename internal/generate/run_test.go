@@ -61,7 +61,7 @@ func seeded(t *testing.T) *memory.Store {
 
 func deps(store *memory.Store, g data.Generator) generate.Deps {
 	return generate.Deps{
-		Ports: store.PlatformPorts(), Gen: g, Cfg: generate.DefaultConfig(),
+		Ports: store.PlatformPorts().Generation(), Gen: g, Cfg: generate.DefaultConfig(),
 		Now: fixedNow, Log: slog.New(slog.DiscardHandler),
 	}
 }

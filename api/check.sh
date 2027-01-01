@@ -14,6 +14,10 @@ cmp "$tmp/api.gen.go" api/v1/api.gen.go || {
 	echo "api: api/v1/api.gen.go is out of date; run sh api/generate.sh" >&2
 	exit 1
 }
+cmp "$tmp/server.gen.go" api/v1/server.gen.go || {
+	echo "api: api/v1/server.gen.go is out of date; run sh api/generate.sh" >&2
+	exit 1
+}
 cmp "$tmp/schema.d.ts" app/src/lib/api/schema.d.ts || {
 	echo "api: app/src/lib/api/schema.d.ts is out of date; run sh api/generate.sh" >&2
 	exit 1

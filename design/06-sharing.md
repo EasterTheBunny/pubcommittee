@@ -22,10 +22,12 @@ Let anyone share a whole bill or any part of it, down to a single line, so socia
 | Whole bill | Share button at top of bill | Title, number, sponsor, status, one-line change explanation, current support and opposition |
 | Section | Share icon by section heading | Heading and first lines, bill title, share of opposers tagging it a rider (if notable) |
 | Line, block, or range | Select a line, then Share. A line with nested lines selects its block (the line and everything under it); a custom end narrows or widens the range; a line with nothing nested shares alone | Quoted words, section citation, bill title |
-| Suggested edit | Share button on suggestion | Side-by-side comparison, reason, support count |
+| Suggested edit | Share button on suggestion | The official words the suggestion would change, section citation, bill title. No replacement text or reason: both are user text, which card fields never carry ([10](10-machine-access.md)) (operator, 2026-11-28) |
 | Comment thread | Share button on thread | Quoted line and opening comment |
 
 Anyone, signed in or not, can share.
+
+Cards carry no counts in M2 (operator, 2026-11-28): the support, opposition, rider-share, and support-count items above wait for a later milestone, and when added they come from the latest published batch with "fewer than N".
 
 ## Link behavior
 
@@ -70,6 +72,8 @@ Anyone, signed in or not, can share.
 - Should links be human-readable (bill number and section path) or opaque short codes, or both? [10](10-machine-access.md) requires a human-readable canonical address; short codes would be optional aliases.
   - **Decided (operator, 2026-11-28):** human-readable canonical links only; no short codes in M2.
 - Do preview counts update live, or freeze at share time for cached cards?
-  - **Decided (operator, 2026-11-28):** live: a card shows the latest published batch when a platform fetches it.
+  - **Decided (operator, 2026-11-28):** live: a card shows the latest published batch when a platform fetches it. M2 cards carry no counts.
 - What happens when a shared comment thread is later moderated away?
+  - **Decided (operator, 2026-11-28):** its card becomes a generic "not available" card with no text, and the page is `noindex`; the same for any removed or withdrawn item.
 - Should a share of a stale suggestion show its stale state prominently on the card?
+  - **Decided (operator, 2026-11-28):** yes. The card of a stale thread or suggestion says that a later version changed these lines (platform text, no user text).

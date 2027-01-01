@@ -39,3 +39,11 @@ resource "google_storage_bucket_iam_member" "viewers" {
   role   = "roles/storage.objectViewer"
   member = each.value
 }
+
+resource "google_storage_bucket_iam_member" "creators" {
+  for_each = var.object_creators
+
+  bucket = google_storage_bucket.this.name
+  role   = "roles/storage.objectCreator"
+  member = each.value
+}

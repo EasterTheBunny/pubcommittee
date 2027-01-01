@@ -21,7 +21,7 @@ Every local-phase task that adds a service, job, or route also adds it to `compo
 
 - `scripts/local.sh up` serves the app, `read-api`, `write-api`, `admin-api`, Postgres, and the collector; `seed` also creates the test accounts and roles (a tester, a steward, a moderator) on the stand-in provider.
 - `scripts/local.sh job job-batcher` and `job job-notify` run one batch by hand; `up` can also run them on a short local interval.
-- Sign-in on `localhost` goes to the stand-in provider's account picker; no real provider account is used.
+- Sign-in on `localhost` goes to the stand-in provider's account picker at `/standin/<provider>/authorize` on `write-api` (http://localhost:8082); no real provider account is used.
 
 ## Tasks by stage
 
@@ -46,3 +46,19 @@ Every local-phase task that adds a service, job, or route also adds it to `compo
 | [M2-16](16-infrastructure.md) Infrastructure | IaC validated locally | **C1**, **C2** | All of it |
 | [M2-17](17-testers-and-charter.md) Testers and charter | Materials and charter at L1 | Operator walkthrough at L1; tester sessions at **C2** | Sessions with invited testers in `staging` |
 | [M2-18](18-acceptance.md) Acceptance | L1, L2 | Local gate L2 | Hosted gate **C2** |
+
+## Operator and agent
+
+As in [M1 § Operator and agent](../m1/environments.md#operator-and-agent), with these M2 additions:
+
+| Step | Operator | Agent |
+| --- | --- | --- |
+| Answer M2-00 decisions | Yes | Prepares options and evidence; records the answers |
+| Run the local stack, seed test accounts, reset `.local-data/` | — | Yes |
+| Generate the local development VAPID key pair into `.local-data/` | — | Yes, never committed |
+| Walk through every feature on `scripts/local.sh up` before the cloud phase | Yes | Prepares the walkthrough plan |
+| Register the domain; create Google and Facebook OAuth clients; generate the deployed VAPID key pair; put secrets in Secret Manager | Yes | Writes the steps |
+| Choose and pay for the serverless Postgres vendor, and any load balancer for edge rate limits | Yes | Prepares the comparison |
+| Grant test steward and moderator roles in deployed environments (`admin-api`, public log) | Yes | Drafts the `pubctl` commands |
+| Invite and run sessions with real testers in `staging` | Yes | Prepares the plan, rubric, and questionnaire |
+| Sign and land work on `main` (`git merge --squash m2-integration`, `git commit -S`) | Yes, with their own key | Commits unsigned on `task/*` and `m2-integration` only |

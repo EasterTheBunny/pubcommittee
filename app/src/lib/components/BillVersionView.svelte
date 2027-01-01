@@ -1,12 +1,23 @@
 <script lang="ts">
-	import { billHref, catalogHref, latestSectionHref, sectionHref } from '#lib/links.ts';
+	import { billCard, billFacts } from '#lib/cards.ts';
+	import {
+		billHref,
+		catalogHref,
+		latestSectionHref,
+		sectionHref,
+		sectionSuggestionsHref
+	} from '#lib/links.ts';
 	import type { BillPageData } from '#lib/server/bill.ts';
+	import { session } from '#lib/session.svelte.ts';
 	import type { Citation, Explanation } from '#lib/types.ts';
 	import CitationList from './CitationList.svelte';
 	import LineList from './LineList.svelte';
 	import LineSelectionBar from './LineSelectionBar.svelte';
+	import BillHeader from './BillHeader.svelte';
+	import ShareBox from './ShareBox.svelte';
+	import ShareMeta from './ShareMeta.svelte';
 	import PlaceholderLink from './PlaceholderLink.svelte';
-	import StatementsPanel from './StatementsPanel.svelte';
+	import ReviewPanel from './ReviewPanel.svelte';
 	import UntrackedBill from './UntrackedBill.svelte';
 
 	let { data }: { data: BillPageData } = $props();
@@ -25,8 +36,40 @@
 				)
 			: []
 	);
-	const date = (s: string) => s.slice(0, 10);
+	const reviewOpen = $derived(data.kind === 'tracked' && data.bill.review_state === 'open');
+	// The page's threads and those the person just wrote (shown at once, M2-22).
+	const threadsOf = (id: string) => {
+		const have = (byTracked?.review.threads ?? []).filter((t) => t.anchor.section === id);
+		const added = session.createdThreads.filter(
+			(t) =>
+				t.anchor.section === id &&
+				t.anchor.bill === byTracked?.bill.id &&
+				t.anchor.code === byTracked?.version.code &&
+				!have.some((x) => x.id === t.id)
+		);
+		return [...have, ...added];
+	};
+	const suggestionsOf = (id: string) =>
+		(byTracked?.review.suggestions ?? []).filter((x) => x.anchor.section === id);
+	// A thread counts its first comment and its replies. Suggested edits have their own comments, on their pages.
+	const commentCount = (id: string) =>
+		threadsOf(id).reduce((n, t) => n + 1 + (t.reply_count ?? 0), 0);
+	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+	// Card for a tracked bill: title, number, status, sponsor, all official; pinned to this version.
+	const card = $derived(
+		data.kind === 'tracked'
+			? billCard(
+					billFacts(data.bill),
+					`${data.version.type} (${data.version.code})`,
+					billHref(data.bill.id, data.version.code)
+				)
+			: null
+	);
 </script>
+
+{#if card}
+	<ShareMeta {card} />
+{/if}
 
 <svelte:head>
 	<title>
@@ -43,90 +86,74 @@
 			<a href={catalogHref()}>Catalog</a> / {bill.ref.type.toUpperCase()}
 			{bill.ref.number}
 		</nav>
-		<header class="mt-2">
-			<h1 class="font-display text-2xl font-bold sm:text-3xl">{bill.title}</h1>
-			<p class="mt-1 text-sm text-muted">
-				{bill.ref.type.toUpperCase()}
-				{bill.ref.number} · {bill.status} · sponsor {bill.sponsor}
-				· <span class="chip bg-line-soft text-ink-2">Review {bill.review_state}</span>
+		{#if !version.address.is_latest}
+			<p
+				role="status"
+				class="mt-3 rounded-xl border border-oppose-line bg-oppose-tint px-4 py-3 text-sm text-oppose-ink"
+			>
+				You are reading an older version.
+				<a href={billHref(bill.id, version.address.latest_version)}>See the current version</a>.
 			</p>
-			{#if bill.official_links.length}
-				<ul class="mt-2 flex flex-wrap gap-x-4 text-sm">
-					{#each bill.official_links as link (link.url)}
-						<li><a href={link.url} rel="noopener noreferrer">{link.label}</a></li>
-					{/each}
-				</ul>
-			{/if}
-			{#if bill.tracked_reasons?.length}
-				<p class="mt-1 text-sm text-muted">In review because: {bill.tracked_reasons.join('; ')}</p>
-			{/if}
-		</header>
-
-		<nav aria-label="Versions" class="mt-5">
-			<h2 class="eyebrow">Versions</h2>
-			<ul class="mt-1 flex flex-wrap gap-2">
-				{#each bill.versions as v (v.code)}
-					<li>
-						<a
-							href={billHref(bill.id, v.code)}
-							aria-current={v.code === version.code ? 'page' : undefined}
-							class="btn {v.code === version.code
-								? 'border-ink bg-ink text-white hover:text-white'
-								: 'border-line-strong bg-card text-ink hover:bg-subtle hover:text-ink'}"
-						>
-							{v.type} ({v.code}) · {date(v.published_at)}
-						</a>
-						{#each v.referrals ?? [] as r (r.code)}
-							<p class="referral-note mt-1 text-xs text-muted" data-referral={r.code}>
-								{r.type} ({r.code}) · {date(r.published_at)}: same text as this version.
-							</p>
-						{/each}
-					</li>
-				{/each}
-			</ul>
-			{#if !version.address.is_latest}
-				<p
-					role="status"
-					class="mt-2 rounded-lg border border-oppose-line bg-oppose-soft px-3 py-2 text-sm text-oppose-ink"
-				>
-					You are reading an older version.
-					<a href={billHref(bill.id, version.address.latest_version)}>See the current version</a>.
-				</p>
-			{/if}
-		</nav>
-
-		<div class="mt-5 grid gap-4 md:grid-cols-2">
-			<StatementsPanel
-				title="Bill summary"
-				doc={byTracked?.summary.ok ? byTracked.summary.data : null}
-				emptyText="No summary is published for this version yet."
-			/>
-			{#if byTracked?.changes}
-				<StatementsPanel
-					title="What changed from the previous version"
-					doc={byTracked.changes.ok ? byTracked.changes.data : null}
-					emptyText="No summary of changes is published for this version yet."
-				/>
+		{/if}
+		<div class="mt-3">
+			{#if card && byTracked}
+				<BillHeader data={byTracked} {card} />
 			{/if}
 		</div>
 
+		<!-- The list of sections can be very long: it is a <details>, so it folds with no script (M2-22). A short list
+		     starts open, a long one closed. -->
 		<nav aria-label="Sections" class="mt-6">
-			<h2 class="eyebrow">Sections</h2>
-			<ol class="mt-1 columns-1 gap-6 text-sm sm:columns-2">
-				{#each version.sections as s (s.id)}
-					<li><a href="#{s.id}">{s.label} {s.heading}</a></li>
-				{/each}
-			</ol>
+			<details class="sec-list" open={version.sections.length <= 10} data-testid="sections-list">
+				<summary class="eyebrow">Sections</summary>
+				<ol class="mt-1 columns-1 gap-6 text-sm sm:columns-2">
+					{#each version.sections as s (s.id)}
+						<li><a href="#{s.id}">{s.label} {s.heading}</a></li>
+					{/each}
+				</ol>
+			</details>
 		</nav>
 
 		<div id="bill-text" class="mt-6 flex flex-col gap-6" data-bill-text>
 			{#each version.sections as s (s.id)}
 				{@const ex = explanationsBySection.get(s.id) ?? []}
-				<section id={s.id} aria-labelledby="{s.id}-h" class="section-block card p-4">
-					<h2 id="{s.id}-h" class="font-display text-lg font-semibold">
-						<a href="#{s.id}" class="text-ink no-underline hover:text-support">{s.label}</a>
-						{s.heading}
-					</h2>
+				{@const nSug = suggestionsOf(s.id).length}
+				{@const nCom = commentCount(s.id)}
+				<section id={s.id} aria-labelledby="{s.id}-h" class="section-block lines-card card p-4">
+					<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+						<h2 id="{s.id}-h" class="m-0 font-display text-lg font-semibold">
+							<a href="#{s.id}" class="text-ink no-underline hover:text-support">{s.label}</a>
+							{s.heading}
+						</h2>
+						<ShareBox
+							card={{
+								path: sectionHref(bill.id, version.code, s.id),
+								imagePath: sectionHref(bill.id, version.code, s.id) + '/card.svg',
+								imageAlt: `${s.label} ${s.heading}, ${bill.title}`
+							}}
+							label="Share {s.label}"
+						/>
+						{#each [byTracked?.counts?.riders[s.id]] as rider (s.id)}
+							{#if rider && !rider.suppressed && rider.share_bp !== undefined}
+								<span
+									class="chip border border-oppose-line bg-oppose-soft text-oppose-ink"
+									data-testid="rider-chip"
+								>
+									Tagged as an unrelated rider by {Number((rider.share_bp / 100).toFixed(1))}% of
+									opposers
+								</span>
+							{/if}
+						{/each}
+						{#if nSug || nCom}
+							<a
+								class="ml-auto text-sm font-semibold"
+								href={sectionSuggestionsHref(bill.id, version.code, s.id)}
+								data-testid="section-review-link"
+							>
+								{plural(nSug, 'suggestion')} · {plural(nCom, 'comment')}
+							</a>
+						{/if}
+					</div>
 					<p class="mt-0.5 text-xs text-muted">
 						Address:
 						<a href={sectionHref(bill.id, version.code, s.id)}>section page</a>
@@ -141,9 +168,20 @@
 							version={version.code}
 							sectionId={s.id}
 							lines={s.lines}
-							explanations={ex}
+							explanations={explanationsBySection.get(s.id) ?? []}
+							threads={threadsOf(s.id)}
+							comments={byTracked?.review.comments ?? {}}
+							open={reviewOpen}
 						/>
 					</div>
+					<ReviewPanel
+						billId={bill.id}
+						version={version.code}
+						sectionId={s.id}
+						lines={s.lines}
+						open={reviewOpen}
+						available={byTracked?.review.available ?? false}
+					/>
 				</section>
 			{/each}
 		</div>
@@ -164,12 +202,15 @@
 			<section class="card p-4" aria-label="Coming later">
 				<h3 class="eyebrow">Coming later</h3>
 				<div class="mt-2 flex flex-wrap gap-2">
-					<PlaceholderLink id="notifications">Follow this bill</PlaceholderLink>
-					<PlaceholderLink id="share-social">Share to a network</PlaceholderLink>
 					<PlaceholderLink id="as-amended">Preview as amended</PlaceholderLink>
 				</div>
 			</section>
 		</div>
 	</div>
-	<LineSelectionBar billId={bill.id} version={version.code} />
+	<LineSelectionBar
+		billId={bill.id}
+		version={version.code}
+		open={reviewOpen}
+		sections={version.sections}
+	/>
 {/if}

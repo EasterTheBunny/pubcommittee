@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { catalogHref } from '#lib/links.ts';
 	import type { CatalogEntry } from '#lib/types.ts';
+	import MarkupControls from './MarkupControls.svelte';
 
 	// A catalog entry with no text here: not in review (links to the legislature's pages and never
 	// shows text), or in review with its official text not stored yet.
@@ -38,6 +39,11 @@
 			</ul>
 		{:else}
 			<p class="text-sm text-muted">No official page listed.</p>
+		{/if}
+		{#if !entry.tracked && entry.markup_status === 'eligible'}
+			<p class="mt-4 flex flex-wrap items-center gap-2" data-testid="markup-controls">
+				<MarkupControls id={entry.id} />
+			</p>
 		{/if}
 		<p class="mt-4 text-sm"><a href={catalogHref()}>Back to the catalog</a></p>
 	</article>

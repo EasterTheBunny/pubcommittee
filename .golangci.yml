@@ -66,12 +66,27 @@ linters:
               desc: read-api never touches keys
             - pkg: github.com/easterthebunny/pubcommittee/internal/adapters/localkeys
               desc: read-api never touches keys
+            - pkg: github.com/easterthebunny/pubcommittee/internal/adapters/memwrite
+              desc: read-api never links a private or write adapter
+            - pkg: github.com/easterthebunny/pubcommittee/internal/data/write
+              desc: read-api never links a private or write port
             - pkg: github.com/jackc/pgx
               desc: read-api never touches SQL
             - pkg: cloud.google.com/go/kms
               desc: read-api never touches keys
             - pkg: github.com/easterthebunny/pubcommittee/internal/adminapi
               desc: read-api never links the privileged admin handler
+        job-batcher-no-keys:
+          files:
+            - "**/cmd/job-batcher/**"
+            - "**/internal/batcher/**"
+          deny:
+            - pkg: github.com/easterthebunny/pubcommittee/internal/adapters/kmsgcp
+              desc: job-batcher holds no key
+            - pkg: github.com/easterthebunny/pubcommittee/internal/adapters/localkeys
+              desc: job-batcher holds no key
+            - pkg: cloud.google.com/go/kms
+              desc: job-batcher holds no key
         admin-api-no-readapi:
           files:
             - "**/cmd/admin-api/**"
@@ -82,7 +97,10 @@ linters:
         gcp-no-local-adapters:
           files:
             - "**/wiring_gcp.go"
+            - "**/wiring_cloud.go"
           deny:
+            - pkg: github.com/easterthebunny/pubcommittee/internal/adapters/localidp
+              desc: stand-in provider in a gcp build
             - pkg: github.com/easterthebunny/pubcommittee/internal/adapters/fsobject
               desc: local-only adapter in a gcp build
             - pkg: github.com/easterthebunny/pubcommittee/internal/adapters/fsdocs
@@ -93,6 +111,8 @@ linters:
               desc: local-only adapter in a gcp build
             - pkg: github.com/easterthebunny/pubcommittee/internal/adapters/fsutil
               desc: local-only helper in a gcp build
+            - pkg: github.com/easterthebunny/pubcommittee/internal/adapters/memwrite
+              desc: memory-only adapter in a gcp build
         no-vendor-in-data:
           files:
             - "**/internal/data/**"

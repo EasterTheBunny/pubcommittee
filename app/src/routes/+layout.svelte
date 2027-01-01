@@ -3,10 +3,17 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import Header from '#lib/components/Header.svelte';
 	import OfflineLabel from '#lib/components/OfflineLabel.svelte';
-	import { repoHref } from '#lib/links.ts';
+	import { charterHref, repoHref } from '#lib/links.ts';
+	import { loadSession } from '#lib/session.svelte.ts';
+	import { onMount } from 'svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
+
+	// Signed-in state is the browser's: ask write-api (credentialed CORS) once the page is up.
+	onMount(() => {
+		void loadSession(data.writeApi);
+	});
 </script>
 
 <svelte:head>
@@ -26,6 +33,8 @@
 	<footer class="border-t border-line px-4 py-6 text-center text-[13px] text-muted">
 		Official bill text is public domain. Explanations are labelled with how they were produced.
 		PubCommittee is
-		<a href={repoHref} rel="noopener noreferrer">open source</a>.
+		<a href={repoHref} rel="noopener noreferrer">open source</a>. Read the
+		<a href={charterHref} rel="noopener noreferrer" data-testid="charter-link">charter</a>
+		for the support and moderation rules.
 	</footer>
 </div>

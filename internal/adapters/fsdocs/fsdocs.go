@@ -457,6 +457,39 @@ func (s *Store) Record(ctx context.Context, e data.LogEntry) error {
 	return nil
 }
 
+// GetLogEntry returns one log entry; ErrNotFound if none.
+func (s *Store) GetLogEntry(ctx context.Context, id string) (data.LogEntry, error) {
+	if err := ctxErr(ctx, "get log entry"); err != nil {
+		return data.LogEntry{}, err
+	}
+	var e data.LogEntry
+	if err := s.read(colLog, id, &e); err != nil {
+		return data.LogEntry{}, err
+	}
+	return e, nil
+}
+
+// SetNoteRemoved marks an entry's steward note removed or restores it.
+func (s *Store) SetNoteRemoved(ctx context.Context, id string, removed bool) error {
+	if err := ctxErr(ctx, "set note removed"); err != nil {
+		return err
+	}
+	unlock, err := s.lock()
+	if err != nil {
+		return fmt.Errorf("set note removed: %w", err)
+	}
+	defer unlock()
+	var e data.LogEntry
+	if err := s.read(colLog, id, &e); err != nil {
+		return err
+	}
+	if e.Note == "" {
+		return fmt.Errorf("log entry %q has no note: %w", id, data.ErrInvalid)
+	}
+	e.NoteRemoved = removed
+	return s.write(colLog, id, e)
+}
+
 // logSeqDoc is the stored counter that numbers log entries in write order.
 type logSeqDoc struct {
 	Last int64 `json:"last"`

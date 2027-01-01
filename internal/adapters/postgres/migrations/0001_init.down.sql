@@ -1,0 +1,10 @@
+DROP TABLE IF EXISTS sessions;
+DROP TABLE IF EXISTS roles;
+DROP TABLE IF EXISTS snapshots;
+DROP TABLE IF EXISTS notify_state;
+DROP TABLE IF EXISTS push_subscriptions;
+DROP TABLE IF EXISTS request_reasons;
+DROP TABLE IF EXISTS my_signals;
+DROP TABLE IF EXISTS signals;
+DROP TABLE IF EXISTS identities;
+DROP TABLE IF EXISTS accounts;

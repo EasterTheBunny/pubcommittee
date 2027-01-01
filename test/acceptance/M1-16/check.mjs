@@ -103,7 +103,11 @@ for (const b of bills) {
 	check(
 		`${b}: official links to the legislature's page and every text version`,
 		doc.official_links?.some((l) => l.kind === 'bill-page' && l.url.includes('congress.gov')) &&
-			doc.official_links.filter((l) => l.kind === 'text-version').length === 3,
+			// One link per official version; a referral (for example the Senate referral of an engrossed
+			// bill, which has no text of its own here) may add one more.
+			doc.versions.every((v) =>
+				doc.official_links.some((l) => l.kind === 'text-version' && l.url.includes(`${v.code}/xml`))
+			),
 		'links missing'
 	);
 	for (const v of doc.versions) docs[b].versions[v.code] = await json(`/v1/bills/${b}/v/${v.code}`);
@@ -245,10 +249,13 @@ for (const b of bills) {
 		`${have}/3`
 	);
 	const pg = await get(app, `/bills/${b}/v/ih`);
+	// Since M2-20 (operator, 2026-11-28) the version history is a drop-down, a GET form to /bills/<bill> that
+	// works without scripts, with one option per version.
 	check(
-		`${b}: older version page links every version in its version history`,
-		docs[b].doc.versions.every((v) => pg.body.includes(`/bills/${b}/v/${v.code}`)) &&
-			/aria-label="Versions"/.test(pg.body),
+		`${b}: older version page offers every version in its version history`,
+		docs[b].doc.versions.every((v) => pg.body.includes(`<option value="${v.code}"`)) &&
+			/<select[^>]*name="version"/.test(pg.body) &&
+			new RegExp(`<form method="GET" action="[^"]*/bills/${b}"`).test(pg.body),
 		'version switcher incomplete'
 	);
 	const s0 = docs[b].versions.ih.sections[0];

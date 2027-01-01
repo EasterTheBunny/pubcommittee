@@ -38,6 +38,15 @@ Testers flag content; a moderator removes content with a reason that lands in th
 - A re-anchored suggestion opens at its new anchor and keeps its support.
 - A tester without a role cannot call a steward or moderator route.
 
+## Decisions and gaps recorded (M2-10 local run)
+
+- Filled from M2-04's list: steward-review values and the pending wording-fix store (`data.Suggestion.StewardReview`, `PendingFix`); `ReviewCuration` port methods; `/v1/moderation-log` now serves `actor_role` and `?subject=`; the author's `POST /v1/suggestions/{id}/wording-fix` decision.
+- A pending fix offered before the author revises is refused on accept with `409` (stale base); the steward offers it again.
+- `flag-changed` marks the suggestion stale; the port has no separate "meaning changed" value.
+- `rule` is checked by pattern only (`^[a-z0-9][a-z0-9-]*$`, up to 64 characters). The draft charter (`charter/CHARTER.md`, M2-17) lists ids (`threats`, `harassment`, `personal-data`, `spam`, `automated-submission`, `injection-text`, `multiple-accounts`); checking removals against that list waits until the operator publishes the charter.
+- Open, operator: how `admin-api` names the person for a role grant (no identity lookup without creating an account); where a steward or office grant's verification is stored (`RoleGrant` has no field); the author cannot see a pending wording fix in the contract; no route lifts a suspension.
+- Cloud phase: a Firestore `Flags` adapter; `wiring_cloud.go` wiring of `Deps.Moderation`; a Postgres-backed `RoleBook`. Postgres `Accounts.List` orders by database collation while `memwrite` orders by bytes; consider `COLLATE "C"`.
+
 ## Open questions
 
 - None; attribution and suspension are decided ([M2-00](00-decisions-and-prerequisites.md)).

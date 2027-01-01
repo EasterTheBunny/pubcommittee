@@ -35,6 +35,11 @@ type Store struct {
 	log          map[string]data.LogEntry
 	logSeq       int64 // last sequence given to a log entry
 
+	// review.go: threads, comments, suggestions (M2-01).
+	review reviewState
+	// snapshots.go: published count snapshots (M2-01).
+	snapshots snapshotState
+
 	// sources.go: seeded source data.
 	changed       []data.ChangedBill
 	statuses      map[string]data.BillStatus // keyed by BillRef.String()

@@ -166,6 +166,7 @@ Real data, real accounts, persistence beyond a demo session (reset to seed is ac
 - Independent audit of counts for the session, using per-bill unlinkable tokens and coarse timestamps ([09](09-integrity-moderation-and-privacy.md)).
 - Write defenses at public scale: rate limits, confirmation step, behavioral detection, and proof of presence where decided in M3 ([10](10-machine-access.md)).
 - Public bulk exports under the chosen licence, with removal events honored and old dumps rebuilt.
+- PNG preview-card images converted from the SVG cards, so social platforms that do not render SVG show them (operator, 2026-11-28; [06](06-sharing.md)).
 - Open-source release.
 
 **Exit criteria**

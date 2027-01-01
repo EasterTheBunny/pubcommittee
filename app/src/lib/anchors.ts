@@ -39,6 +39,21 @@ export function rangeLabel(from: number, to: number): string {
 }
 
 /**
+ * The official words of exactly the selected lines, one line per row: what a suggested edit replaces, so the
+ * form can start from them (M2-22). A suggested edit keeps exactly the lines chosen (M2-24), nested lines or
+ * not. `lines` is the whole section; empty when it lacks them.
+ */
+export function officialWords(lines: Line[], from: number, to: number): string {
+	return lines
+		.filter((l) => l.n >= from && l.n <= to)
+		.map((l) => l.text)
+		.join('\n');
+}
+
+/** How many lines a selection covers: exactly the lines chosen (M2-24; the limit counts these). */
+export const lineCount = (_lines: Line[], from: number, to: number) => to - from + 1;
+
+/**
  * The block starting at line n is the line plus every deeper line nested under it.
  * The API gives it as `block_to` on each line (design/10 Canonical addresses).
  */

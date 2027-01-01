@@ -109,6 +109,8 @@ func docsLogCases() []docsCase {
 		{"Record same ID and content is a no-op", docsLogIdempotent},
 		{"Record same ID and different content conflicts", docsLogConflict},
 		{"Record empty ID is invalid", docsLogEmptyID},
+		{"GetLogEntry returns the entry, ErrNotFound for none", docsLogGet},
+		{"SetNoteRemoved hides the note and keeps the entry in place, and restores it", docsLogNoteRemoved},
 	}
 }
 
@@ -667,6 +669,52 @@ func docsLogConflict(t *testing.T, factory docsFactory) {
 	docsNoErr(t, mod.Record(ctx, docsSampleLog("l1", SampleMeta().AsOf, "a")))
 	err := mod.Record(ctx, docsSampleLog("l1", SampleMeta().AsOf, "b"))
 	docsWantErr(t, err, data.ErrConflict)
+}
+
+func docsLogGet(t *testing.T, factory docsFactory) {
+	t.Helper()
+	ctx := t.Context()
+	_, _, mod := factory(t)
+	docsNoErr(t, mod.Record(ctx, docsSampleLog("l1", SampleMeta().AsOf, "r")))
+	got, err := mod.GetLogEntry(ctx, "l1")
+	docsNoErr(t, err)
+	if got.ID != "l1" || got.Reason != "r" {
+		t.Fatalf("GetLogEntry = %+v", got)
+	}
+	_, err = mod.GetLogEntry(ctx, "none")
+	docsWantErr(t, err, data.ErrNotFound)
+}
+
+func docsLogNoteRemoved(t *testing.T, factory docsFactory) {
+	t.Helper()
+	ctx := t.Context()
+	pub, _, mod := factory(t)
+	plain := docsSampleLog("l0", SampleMeta().AsOf, "no note")
+	e := docsSampleLog("l1", SampleMeta().AsOf, "marked well formed")
+	e.Note = "uses the defined term"
+	docsNoErr(t, mod.Record(ctx, plain))
+	docsNoErr(t, mod.Record(ctx, e))
+	docsWantErr(t, mod.SetNoteRemoved(ctx, "l0", true), data.ErrInvalid)
+	docsWantErr(t, mod.SetNoteRemoved(ctx, "none", true), data.ErrNotFound)
+	docsNoErr(t, mod.SetNoteRemoved(ctx, "l1", true))
+	got, err := mod.GetLogEntry(ctx, "l1")
+	docsNoErr(t, err)
+	if !got.NoteRemoved || got.Note == "" || got.Seq == 0 {
+		t.Fatalf("after removal = %+v", got)
+	}
+	// Replaying the action as first recorded is still a no-op.
+	docsNoErr(t, mod.Record(ctx, e))
+	page, err := pub.ListLog(ctx, data.Page{})
+	docsNoErr(t, err)
+	if len(page.Items) != 2 || page.Items[0].ID != "l1" || !page.Items[0].NoteRemoved {
+		t.Fatalf("ListLog = %+v", page.Items)
+	}
+	docsNoErr(t, mod.SetNoteRemoved(ctx, "l1", false))
+	got, err = mod.GetLogEntry(ctx, "l1")
+	docsNoErr(t, err)
+	if got.NoteRemoved {
+		t.Fatal("note still removed after restore")
+	}
 }
 
 func docsLogEmptyID(t *testing.T, factory docsFactory) {

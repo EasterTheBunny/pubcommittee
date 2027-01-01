@@ -33,7 +33,13 @@ Every shareable target has a real link and a preview card that social platforms 
 - A shared suggested-edit link opens the suggestion at its anchor; its card shows the bill, the lines, and the platform-written label, and no user text in `og:title` or `og:description`.
 - A seeded injection comment never appears in any card field (MILESTONES § M2 exit).
 - A link carries no sharer identifier.
-- Locally, the card fields are checked in the app's rendered HTML. **Cloud phase:** a social platform's card validator renders a card from `dev`.
+- Locally, the card fields are checked in the app's rendered HTML. **Cloud phase:** a social platform's card validator renders a card from `dev` (its text fields; the image stays SVG until M4, which Facebook and X do not render).
+
+## Decisions recorded (M2-12 local run)
+
+- Local-phase criteria pass (merged 9fbf9e4). The existing Playwright specs were run by the orchestrator against the stub API before and after the merge: the same 17 fail on both, because they need the fixture `read-api` stack; the full-stack run is `scripts/local.sh test`.
+- Cards are SVG (no raster library in `app/`); kept for M2 and M3, with a PNG converter in M4 (operator, 2026-11-28; MILESTONES § M4). A removed or withdrawn item gets a generic "not available" card with `noindex` (kept by the operator, 2026-11-28). A stale item's card must show its stale state (operator, 2026-11-28; design 06); today it matches a fresh card, so M2-15 makes that change.
+- No counts on cards in M2, and the suggestion card shows the official words only (operator, 2026-11-28; design 06). Not built: referral attribution.
 
 ## Open questions
 
