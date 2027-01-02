@@ -24,7 +24,7 @@
 ## Requirements
 
 - No key material in images, environment variables, or logs.
-- Each unit holds only the key permissions it needs: `write-api` (identity, signal, my-signals, subscription), `job-notify` (my-signals decrypt, subscription decrypt), `job-batcher` (none beyond SQL reads).
+- Each unit holds only the key permissions it needs: `write-api` (identity, signal, my-signals, subscription), `job-notify` (my-signals decrypt, subscription decrypt, author sign), `job-batcher` (none beyond SQL reads).
 - `read-api` never links this adapter.
 
 ## Acceptance criteria
@@ -42,5 +42,6 @@
 - The `Keys` conformance suite passes against an in-process fake KMS. Against a real `dev` key it needs two key rings, since the suite's factory takes a seed and checks that a different secret gives a different result.
 - Rotation procedure written (architecture § Adapters, `internal/adapters/kmsgcp/AGENTS.md`); the re-keying job itself is not built here and waits for the first real rotation.
 - Each HMAC is a KMS call (latency and about $0.03 per 10,000 operations); acceptable for the prototype, measured in `dev`.
+- Decided (operator, 2027-01-01): `job-notify` also gets sign access on `k-author`. It recomputes a subscriber's author key to tell whether they wrote an item, which the decrypt-only access first planned did not allow. The cost is that the job can link an account to what it wrote; nothing joined is stored.
 - Still open (cloud phase): both criteria, after M2-16 creates the keys.
 

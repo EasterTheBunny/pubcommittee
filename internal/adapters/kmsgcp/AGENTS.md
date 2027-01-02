@@ -8,7 +8,7 @@ Owns: this adapter and its in-process KMS fake (test only). Does not own: key an
 - Linked by `write-api` and the notify job only; never by `read-api` (`test/ci/deps.sh`). No key material in images, env vars, or logs; credentials are workload identity.
 - Key ids in the ring (`KeyID`): `k-signal`, `k-reviewer`, `k-identity`, `k-author`, `k-rate` (MAC keys, HMAC_SHA256) and `k-my-signals`, `k-push` (symmetric encryption).
 - HMAC version n is `cryptoKeyVersions/n` of that key. `Config.Version` (default 1) is the current HMAC version, the same number for every MAC key. Encrypt uses the key's primary version; `Sealed.Version` is read from the response.
-- Permissions per unit (bound per key by `infra/modules/gcp/kms_keys`, input `key_access`; M2-16): write-api: `useToSign` on identity, signal, rate (author and reviewer when wired); `useToEncrypt` + `useToDecrypt` on my-signals, push. job-notify: `useToDecrypt` on my-signals, push. job-batcher: none. read-api: none.
+- Permissions per unit (bound per key by `infra/modules/gcp/kms_keys`, input `key_access`; M2-16): write-api: `useToSign` on identity, signal, rate (author and reviewer when wired); `useToEncrypt` + `useToDecrypt` on my-signals, push. job-notify: `useToDecrypt` on my-signals, push; `useToSign` on author only (the author test in `internal/notify`). job-batcher: none. read-api: none.
 - Tests use the fake `API`; no network, no credentials. The real `client` is exercised only by cloud acceptance (M2-16).
 
 ## Rotation procedure (M2-00: versioned HMAC results; M2 runs on version 1)
