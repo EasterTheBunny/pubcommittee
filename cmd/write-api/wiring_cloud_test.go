@@ -67,12 +67,13 @@ func TestCloudConfigHostsPerEnvironment(t *testing.T) {
 func TestKMSSettings(t *testing.T) {
 	t.Parallel()
 	s, err := cloudConfig(cloudEnv(nil))
-	if err != nil || s.kmsRing != testRing || s.kmsVersion != 1 {
+	if err != nil || s.kmsRing != testRing || s.kmsVersions != (write.KeyRange{Oldest: 1, Current: 1}) {
 		t.Fatalf("defaults: %+v, %v", s, err)
 	}
-	s, err = cloudConfig(cloudEnv(map[string]string{"KMS_KEY_VERSION": "3"}))
-	if err != nil || s.kmsVersion != 3 {
-		t.Fatalf("version 3: %+v, %v", s, err)
+	s, err = cloudConfig(cloudEnv(map[string]string{"KMS_KEY_VERSION": "3", "KMS_OLDEST_KEY_VERSION": "2"}))
+	if err != nil || s.kmsVersions != (write.KeyRange{Oldest: 2, Current: 3}) ||
+		s.cfg.OldestKeyVersion != 2 || s.cfg.OldestIdentityKeyVersion != 1 {
+		t.Fatalf("versions 2 to 3: %+v, %v", s, err)
 	}
 }
 
@@ -92,6 +93,8 @@ func TestCloudConfigRefuses(t *testing.T) {
 		"bad kms ring":             {"KMS_KEY_RING": "projects/p/keyRings/x"},
 		"kms version zero":         {"KMS_KEY_VERSION": "0"},
 		"kms version text":         {"KMS_KEY_VERSION": "one"},
+		"kms oldest above current": {"KMS_OLDEST_KEY_VERSION": "2"},
+		"kms identity above":       {"KMS_OLDEST_IDENTITY_KEY_VERSION": "2"},
 		"public url other domain":  {"PUBLIC_URL": "https://api.other.test"},
 		"public url with path":     {"PUBLIC_URL": "https://account.example.test/x"},
 		"no web origin":            {"WEB_ORIGIN": ""},

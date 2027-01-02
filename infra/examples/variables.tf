@@ -15,7 +15,7 @@ variable "firestore_location" {
 
 variable "images" {
   type        = map(string)
-  description = "Image reference by unit name (read-api, admin-api, job-ingest, job-summarize, job-exports, write-api, job-batcher, job-notify)."
+  description = "Image reference by unit name (read-api, admin-api, job-ingest, job-summarize, job-exports, write-api, job-batcher, job-notify, job-rekey)."
 }
 
 variable "bucket_names" {

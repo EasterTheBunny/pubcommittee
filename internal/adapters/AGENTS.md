@@ -8,7 +8,7 @@ Owns: adapter packages. Does not own: port definitions or suites (`internal/data
 - An adapter implements ports and returns domain types only; vendor types, errors, and timestamps never cross the port. Wrap failures in `data.ErrNotFound`, `ErrConflict`, `ErrUnavailable`, `ErrRateLimited`, `ErrInvalid`.
 - The constructor takes a typed config and fails fast on missing values without network calls. Credentials come from workload identity, never config files.
 - Every adapter's tests call the conformance suites for the ports it implements. An adapter that fails a suite cannot be wired.
-- `kmsgcp` is linked by `write-api` and `job-notify` only (gcp target); never by `read-api` or `job-batcher` (M2-03).
+- `kmsgcp` is linked by `write-api`, `job-notify`, and `job-rekey` only (gcp target); never by `read-api` or `job-batcher` (M2-03).
 - Local-only adapters (`fsobject`, `fsdocs`, `fsflags`, `localkeys`, `localauth`, `localidp`, `memwrite`) and their helper `fsutil` are never imported from `wiring_gcp.go`.
 - Vendor SDKs are imported only inside the adapter package that needs them.
 - Adapters do not instrument themselves; `internal/telemetry` wraps ports.

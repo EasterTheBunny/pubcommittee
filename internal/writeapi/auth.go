@@ -215,13 +215,16 @@ var errNotInvited = errors.New("identity is not invited")
 // signInAccount applies the gate and returns the account of the identity,
 // creating it (with the invite's roles) the first time.
 func (s *Server) signInAccount(r *http.Request, p write.Provider, subject string) (write.Account, error) {
-	key, err := identityKey(r.Context(), s.ports.Keys, p, subject)
+	key, moves, err := s.identityMoves(r.Context(), p, subject)
 	if err != nil {
 		return write.Account{}, err
 	}
 	roles, invited := s.invites.roles(key)
 	if !invited {
 		return write.Account{}, errNotInvited
+	}
+	if err := s.moveIdentity(r.Context(), p, moves); err != nil {
+		return write.Account{}, err
 	}
 	return s.resolveAccount(r.Context(), p, key, roles, s.usAtSignup(r))
 }
@@ -278,8 +281,11 @@ func (s *Server) resolveAccount(
 // are used only here.
 func (s *Server) Provision(ctx context.Context, invites []Invite) error {
 	for _, inv := range invites {
-		key, err := identityKey(ctx, s.ports.Keys, inv.Provider, inv.Subject)
+		key, moves, err := s.identityMoves(ctx, inv.Provider, inv.Subject)
 		if err != nil {
+			return err
+		}
+		if err := s.moveIdentity(ctx, inv.Provider, moves); err != nil {
 			return err
 		}
 		if _, err := s.resolveAccount(ctx, inv.Provider, key, inv.Roles, s.cfg.DefaultCountry == usCountry); err != nil {

@@ -29,7 +29,7 @@ func (s *Server) noteReviewer(ctx context.Context, acct write.AccountID, bill da
 		return nil
 	}
 	id := review.BillID(bill)
-	key, err := write.NewReviewerKey(ctx, s.ports.Keys, acct, id)
+	key, err := s.reviewerKey(ctx, acct, id)
 	if err != nil {
 		return fmt.Errorf("reviewer key: %w", err)
 	}

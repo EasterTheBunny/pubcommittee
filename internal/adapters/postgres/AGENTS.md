@@ -5,7 +5,7 @@ Skills: `tool-go`, `tool-golangci-lint`, `tool-docker`.
 Owns: the adapter, `migrations/`. Does not own: the ports and conformance suites (`internal/data/write`), wiring (`cmd/`), the managed database (M2-16).
 
 ## Rules
-- Only `write-api`, `job-batcher`, and `job-notify` link this package; `read-api` never does (`test/ci/deps.sh`).
+- Only `write-api`, `job-batcher`, `job-notify`, and `job-rekey` link this package; `read-api` never does (`test/ci/deps.sh`).
 - No column holds a raw provider subject, email, IP address, or provider name (architecture § Personal data inventory). `schema_test.go` fails if one appears. `signals`, `reviewers` (M2-08b, keyed by a separate `reviewer` HMAC key), `request_reasons`, `snapshots`, `flags`, and `mod_actions` (M2-28: the reporter and actor are keyed hashes beside a key version, so moderation data stays out of the store read-api reads) hold no account id.
 - Every HMAC value sits beside a key-version column. Days are `date`, not timestamps.
 - Sessions are stored by SHA-256 of the cookie value.

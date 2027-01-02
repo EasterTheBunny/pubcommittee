@@ -8,3 +8,4 @@ accuracy-report 20000000
 write-api 25000000
 job-batcher 25000000
 job-notify 25000000
+job-rekey 25000000

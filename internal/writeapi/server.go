@@ -50,6 +50,12 @@ type Server struct {
 	pages *template.Template
 }
 
+// portsMissing reports whether a port every service needs is not set.
+func portsMissing(p write.PrivatePorts) bool {
+	return p.Accounts == nil || p.Identities == nil || p.Sessions == nil || p.SignIns == nil ||
+		p.Roles == nil || p.Rekeyer == nil || p.Keys == nil
+}
+
 // New validates the configuration and builds the Server; it makes no
 // network call except hashing the invites through Keys. Routes of later tasks
 // are added with HandleWrite and HandleSession before Handler is used.
@@ -58,8 +64,7 @@ func New(ctx context.Context, d Deps) (*Server, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
-	if d.Ports.Accounts == nil || d.Ports.Identities == nil || d.Ports.Sessions == nil || d.Ports.SignIns == nil ||
-		d.Ports.Roles == nil || d.Ports.Keys == nil {
+	if portsMissing(d.Ports) {
 		return nil, fmt.Errorf("writeapi: ports missing: %w", data.ErrInvalid)
 	}
 	s := &Server{ports: d.Ports, cfg: cfg.withDefaults(), mux: http.NewServeMux(), pages: parsePages()}

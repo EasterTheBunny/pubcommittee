@@ -44,5 +44,6 @@
 - Each HMAC is a KMS call (latency and about $0.03 per 10,000 operations); acceptable for the prototype, measured in `dev`.
 - Decided (operator, 2027-01-01): `job-notify` also gets sign access on `k-author`. It recomputes a subscriber's author key to tell whether they wrote an item, which the decrypt-only access first planned did not allow. The cost is that the job can link an account to what it wrote; nothing joined is stored.
 - Real-KMS test written (`internal/adapters/kmsgcp/realkms_test.go`): the `Keys` suite over two key rings, plus every key of each ring. It skips unless the operator sets `PC_KMS_TEST_RING_A` and `PC_KMS_TEST_RING_B`. Passed against the two `dev` key rings (operator, 2027-01-01).
-- Still open (cloud phase): the rotation criterion. It needs the re-keying job, and sign-in must find identities stored under an older `k-identity` version (`internal/writeapi/invite.go` looks up the current version only). Until then `KMS_KEY_VERSION` stays at 1 everywhere.
+- Re-keying job and sign-in fix built (2027-01-01): `cmd/job-rekey`, `write.Rekeyer`, `internal/writeapi/rekey.go`. A whole rotation runs in tests on memory and PostgreSQL, with the local key service. `k-author` is not rotated (pseudonyms and the author keys in public review documents depend on it); `k-identity` version N stays enabled until every person has signed in again.
+- Still open (cloud phase): the rotation criterion, one run in `dev` on test data. It needs `job-rekey` deployed there. Until that run passes `KMS_KEY_VERSION` stays at 1 everywhere.
 

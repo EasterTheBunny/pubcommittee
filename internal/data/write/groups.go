@@ -16,6 +16,7 @@ type PrivatePorts struct {
 	RequestReasons    RequestReasons
 	PushSubscriptions PushSubscriptions
 	NotifyStates      NotifyStates
+	Rekeyer           Rekeyer
 	Keys              Keys
 }
 

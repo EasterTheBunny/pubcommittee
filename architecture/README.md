@@ -352,7 +352,7 @@ Build: `CGO_ENABLED=0 go build -tags gcp -trimpath -ldflags="-s -w" ./cmd/write-
 | `internal/adapters/gcs` | `BillText`, `Snapshots`, `Publisher` | Cloud Storage, through the JSON API client of `cloud.google.com/go/storage` (not gRPC; M1-00) |
 | `internal/adapters/postgres` | Every port in `write.PrivatePorts` except `Keys`, and `SnapshotStore` | Any Postgres (Neon in production) |
 | `internal/adapters/memwrite` | Every port in `write.PrivatePorts` except `Keys`, plus `Flags` | Process memory (`memwrite.NewPrivatePorts(keys)`); local only, excluded from `gcp` builds and from `read-api` |
-| `internal/adapters/kmsgcp` | `write.Keys` | Cloud KMS (M2-03; linked by `write-api` and `job-notify` only, M2-28): one key ring per environment; MAC keys (`HMAC_SHA256`) `k-signal`, `k-reviewer`, `k-identity`, `k-author`, `k-rate`, all at the same version number (`Config.Version`, from non-secret configuration); symmetric keys `k-my-signals` and `k-push`, with the key name as additional authenticated data. Per-unit use: `write-api` signs with the MAC keys and encrypts and decrypts with both symmetric keys; `job-notify` decrypts with both symmetric keys and signs with `k-author` only, to recognise a subscriber's own items; `job-batcher` and `read-api` none. Rotation: add version N+1 on every MAC key and a new primary on each symmetric key, deploy with N+1, re-key signals from `my_signals` (later job), then disable N once no row is left at it; roll back by setting N again before that. Procedure in `internal/adapters/kmsgcp/AGENTS.md` |
+| `internal/adapters/kmsgcp` | `write.Keys` | Cloud KMS (M2-03; linked by `write-api`, `job-notify`, and `job-rekey` only): one key ring per environment; MAC keys (`HMAC_SHA256`) `k-signal`, `k-reviewer`, `k-identity`, `k-author`, `k-rate`, all at the same version number (`Config.Version`, from non-secret configuration); symmetric keys `k-my-signals` and `k-push`, with the key name as additional authenticated data. Per-unit use: `write-api` signs with the MAC keys and encrypts and decrypts with both symmetric keys; `job-notify` decrypts with both symmetric keys and signs with `k-author` only, to recognise a subscriber's own items; `job-rekey` signs with `k-signal` and `k-reviewer` and encrypts and decrypts with both symmetric keys; `job-batcher` and `read-api` none. Rotation: add version N+1 and a new primary on each symmetric key, deploy with N+1, run `job-rekey`, then disable N once no row is left at it. `k-author` stays at version 1, and `k-identity` version N stays enabled until every person has signed in again. Procedure in `internal/adapters/kmsgcp/AGENTS.md` |
 | `internal/adapters/localkeys` | `write.Keys` | Every key and version derived from one local secret of at least 32 bytes (HMAC-SHA256, AES-256-GCM); development only, excluded from `gcp` builds |
 | `internal/adapters/fsobject` | `BillText`, `Snapshots`, `Publisher` | Local filesystem, same paths as the bucket; write-once by hard-linking a synced temporary file to the final path (exclusive and atomic), atomic rename for replaceable files, content hash as `ETag`. Local only, excluded from `gcp` builds |
 | `internal/adapters/fsdocs` | `PublicDocs`, `ReviewReader`, `ReviewItems`, `Moderation`, `PlatformDocs` | One JSON file per document on the local filesystem; review items in `review_threads` and `review_suggestions`, one document each with comments or revisions embedded (M2-06); atomic rename, one lock file (`<root>/.lock`) serializing writes and change-plus-log operations. The catalog has no index file: file names encode the bill key, and a page lists the directory and reads only its entries (about 10 ms for the first page of 15,000). Local only, excluded from `gcp` builds |
@@ -395,6 +395,7 @@ cmd/
   job-detector/
   job-summarize/
   job-notify/
+  job-rekey/
   accuracy-report/     development tool for the accuracy checks (not a deployed image)
 internal/
   data/                ports, domain types, errors, conformance tests
@@ -434,6 +435,7 @@ Every backend unit is a **standalone container image** that runs on any containe
 | `job-detector` | Job | Same | Same |
 | `job-summarize` | Job | Same | Same |
 | `job-notify` | Job | Same | Same |
+| `job-rekey` | Job | Cloud Run job, run by hand during a key rotation | `docker run` |
 
 One image per unit, so each deploys, scales, and holds credentials independently.
 
@@ -509,6 +511,7 @@ Open: whether a local pre-commit secret scanner is wanted beside CI scanning.
 - **Window from flags or environment,** defaulting to "now". `--dry-run` reports what would change without writing.
 - **No schedule inside the image.** The schedule belongs to the platform (Cloud Scheduler, cron, CronJob), so the same image runs on demand or on any cadence.
 - **`job-batcher` (M2-08).** Flags `--window`, `--dry-run`, and `--every` (local only, repeats for the local stack). Config `BATCH_INTERVAL` (1h, M2-00), `BATCH_THRESHOLD` (N = 5, M2-00), and `BRIEF_MINIMUM` (25, decided 2026-11-28, design 03 rule 6); M2-17 decides the final batch interval and N. A snapshot already written for a batch is kept and published again unchanged (the audit record wins); a window older than a published batch is refused with `ErrConflict`. A batch has no cross-store transaction, so a crash is repaired by rerunning. `gcp` and `emulator` wiring answers a sentinel error until the cloud phase.
+- **`job-rekey` (M2-03).** Run by hand after a key version change; flag `--dry-run`. It moves `signals`, `request_reasons`, and `reviewers` to the current key version and encrypts `my_signals` and `push_subscriptions` again, all through `write.Rekeyer`. The account-to-row link exists in memory only; the moves of a run are one transaction ordered by new key, so the stored rows do not show which belong together. The report holds counts. It exits non-zero while rows are left.
 - **Cloud targets (M1-05).** On `gcp` and `emulator`, `job-ingest` pulls only from the live sources: `--source govinfo` is the default and `fixtures` is refused. `--publish-policy` is local-only; a cloud policy version is published through `admin-api`. The first `--law` run of a new release needs `--titles <list>|all`.
 
 ### Build targets
@@ -1190,3 +1193,4 @@ Rules:
 - **Effort level per task**, and whether any task moves to a cheaper model, both decided from evaluation results.
 - **Key rotation** for HMAC keys: rotating `k_signal` requires re-keying every signal; plan the procedure before M2.
   - **Decided (operator, 2026-11-28):** versioned keys: every HMAC result carries its key version from M2-01 on; a later re-keying job decrypts each person's `my_signals` and rewrites their keys under the new version. M2 runs on version 1.
+  - **Built (M2-03, 2027-01-01):** `job-rekey`, and `write-api` moves the row of a request and the identity of a sign-in itself, so a rotation needs no pause. Author keys and pseudonyms are not rotated: they are in the public review documents. Rotating `k_author` needs a job that rewrites those documents.

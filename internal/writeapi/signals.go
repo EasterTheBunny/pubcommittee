@@ -151,7 +151,7 @@ func (s *Server) storeSignal(
 // setSignal stores the signal in the ledger and the person's own list. A
 // lost race on Create is resolved by reading what the winner stored.
 func (s *Server) setSignal(ctx context.Context, p Principal, item data.ItemRef, val write.SignalValue) error {
-	key, err := write.NewSignalKey(ctx, s.ports.Keys, p.Account.ID, item)
+	key, err := s.signalKey(ctx, p.Account.ID, item)
 	if err != nil {
 		return fmt.Errorf("signal key: %w", err)
 	}
@@ -245,7 +245,7 @@ func (s *Server) withdrawSignal(w http.ResponseWriter, r *http.Request, p Princi
 // clearSignal withdraws the ledger entry and removes the own-list entry; a
 // missing one is not an error.
 func (s *Server) clearSignal(ctx context.Context, p Principal, item data.ItemRef) error {
-	key, err := write.NewSignalKey(ctx, s.ports.Keys, p.Account.ID, item)
+	key, err := s.signalKey(ctx, p.Account.ID, item)
 	if err != nil {
 		return fmt.Errorf("signal key: %w", err)
 	}
@@ -360,7 +360,7 @@ func (s *Server) putMarkupRequest(w http.ResponseWriter, r *http.Request, p Prin
 func (s *Server) storeReason(
 	ctx context.Context, p Principal, bill data.BillRef, item data.ItemRef, text string,
 ) error {
-	key, err := write.NewSignalKey(ctx, s.ports.Keys, p.Account.ID, item)
+	key, err := s.signalKey(ctx, p.Account.ID, item)
 	if err != nil {
 		return fmt.Errorf("signal key: %w", err)
 	}
@@ -389,7 +389,7 @@ func (s *Server) withdrawMarkupRequest(w http.ResponseWriter, r *http.Request, p
 	err := s.clearSignal(r.Context(), p, item)
 	if err == nil {
 		var key write.SignalKey
-		if key, err = write.NewSignalKey(r.Context(), s.ports.Keys, p.Account.ID, item); err == nil {
+		if key, err = s.signalKey(r.Context(), p.Account.ID, item); err == nil {
 			err = s.ports.RequestReasons.Delete(r.Context(), key)
 		}
 	}

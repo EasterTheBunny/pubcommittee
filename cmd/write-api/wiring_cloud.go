@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/easterthebunny/pubcommittee/internal/adapters/gcpsecret"
@@ -36,6 +35,8 @@ const (
 	envPostgresDSNRef    = "POSTGRES_DSN_SECRET_REF"
 	envKMSKeyRing        = "KMS_KEY_RING"
 	envKMSKeyVersion     = "KMS_KEY_VERSION"
+	envKMSOldestVersion  = "KMS_OLDEST_KEY_VERSION"
+	envKMSOldestIdentity = "KMS_OLDEST_IDENTITY_KEY_VERSION"
 	envVAPIDPublic       = "VAPID_PUBLIC_KEY"
 	cloudMaxConns        = 4
 	envStorageEmulator   = "STORAGE_EMULATOR_HOST"
@@ -46,23 +47,19 @@ const (
 var kmsRingPattern = regexp.MustCompile(
 	`^projects/[a-z][a-z0-9-]{4,28}[a-z0-9]/locations/[a-z0-9-]+/keyRings/[A-Za-z0-9_-]{1,63}$`)
 
-// kmsSettings reads KMS_KEY_RING (required) and KMS_KEY_VERSION (default 1)
-// without any network call.
-func kmsSettings(getenv func(string) string) (string, int, error) {
+// kmsSettings reads KMS_KEY_RING (required), KMS_KEY_VERSION (default 1), and
+// KMS_OLDEST_KEY_VERSION (default 1) without any network call.
+func kmsSettings(getenv func(string) string) (string, write.KeyRange, error) {
 	ring := getenv(envKMSKeyRing)
 	if !kmsRingPattern.MatchString(ring) {
-		return "", 0, fmt.Errorf("%s must be projects/<project>/locations/<location>/keyRings/<ring>: %w",
+		return "", write.KeyRange{}, fmt.Errorf("%s must be projects/<project>/locations/<location>/keyRings/<ring>: %w",
 			envKMSKeyRing, data.ErrInvalid)
 	}
-	version := write.InitialKeyVer
-	if v := getenv(envKMSKeyVersion); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 {
-			return "", 0, fmt.Errorf("%s %q: %w", envKMSKeyVersion, v, data.ErrInvalid)
-		}
-		version = n
+	versions, err := write.ParseKeyRange(getenv(envKMSKeyVersion), getenv(envKMSOldestVersion))
+	if err != nil {
+		return "", write.KeyRange{}, fmt.Errorf("%s, %s: %w", envKMSKeyVersion, envKMSOldestVersion, err)
 	}
-	return ring, version, nil
+	return ring, versions, nil
 }
 
 // cloudKeys builds the Keys port from Cloud KMS (kmsgcp), with the workload
@@ -90,7 +87,7 @@ type cloudSettings struct {
 	googleID, googleRef                  string
 	facebookID, facebookRef, postgresRef string
 	kmsRing                              string
-	kmsVersion                           int
+	kmsVersions                          write.KeyRange
 	vapidPublic                          string
 }
 
@@ -122,6 +119,21 @@ func refuseUnsafe(getenv func(string) string) error {
 	return nil
 }
 
+// readKMS reads the key ring, the current key version, and the oldest version
+// of stored rows and of sign-in identities, which outlive the others.
+func (s *cloudSettings) readKMS(getenv func(string) string) error {
+	var err error
+	if s.kmsRing, s.kmsVersions, err = kmsSettings(getenv); err != nil {
+		return err
+	}
+	identities, err := write.ParseKeyRange(getenv(envKMSKeyVersion), getenv(envKMSOldestIdentity))
+	if err != nil {
+		return fmt.Errorf("%s: %w", envKMSOldestIdentity, err)
+	}
+	s.cfg.OldestKeyVersion, s.cfg.OldestIdentityKeyVersion = s.kmsVersions.Oldest, identities.Oldest
+	return nil
+}
+
 // cloudConfig reads and validates the settings without any network call. It
 // refuses an insecure cookie, an emulator host, a web origin that is not
 // https, and a public URL that is not one label in front of the web origin host, so a
@@ -142,7 +154,7 @@ func cloudConfig(getenv func(string) string) (cloudSettings, error) {
 	if s.vapidPublic, err = storageAndVAPID(getenv); err != nil {
 		return s, err
 	}
-	if s.kmsRing, s.kmsVersion, err = kmsSettings(getenv); err != nil {
+	if err := s.readKMS(getenv); err != nil {
 		return s, err
 	}
 	s.googleID, s.googleRef = getenv(envGoogleClientID), getenv(envGoogleSecretRef)
@@ -238,7 +250,7 @@ func wire(ctx context.Context, tel *telemetry.Telemetry, getenv func(string) str
 	if err != nil {
 		return wired{}, err
 	}
-	keys, closeKeys, err := cloudKeys(ctx, s.kmsRing, s.kmsVersion)
+	keys, closeKeys, err := cloudKeys(ctx, s.kmsRing, s.kmsVersions.Current)
 	if err != nil {
 		return wired{}, err
 	}

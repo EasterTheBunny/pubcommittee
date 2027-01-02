@@ -13,7 +13,7 @@ Owns: `internal/data`, `internal/data/conformance`, `internal/data/write` and `i
 - Write-once paths: identical content is a no-op, different content is `ErrConflict`.
 
 - Write-side and private ports (accounts, sessions, roles, signals, push, notify state, review-item writes, flags, snapshot writes, `Keys`) live in `internal/data/write`, never in `internal/data`, so `read-api` never links them (`test/ci/deps.sh`, `depguard`). Types `read-api` serves (threads, suggestions, count snapshots) and their readers stay in `internal/data`.
-- No port method takes an account id together with an item id except `write.MySignals`; the signal ledger holds `HMAC(k_signal, account_id ‖ item_id)` only. Every HMAC result is a `data.Keyed` with its key version.
+- No port method takes an account id together with an item id except `write.MySignals`; the signal ledger holds `HMAC(k_signal, account_id ‖ item_id)` only. Every HMAC result is a `data.Keyed` with its key version; `write.Rekeyer` moves rows between versions by key pairs only, never with an account id.
 - Suites for `write` ports are in `internal/data/write/conformance`; adapters in `internal/adapters/memwrite` (memory) and, later, `postgres`.
 
 ## Commands

@@ -54,6 +54,7 @@ func WrapPrivate(ins *telemetry.Instruments, adapter string, p write.PrivatePort
 		RequestReasons:    wrapRequestReasons(tm, p.RequestReasons),
 		PushSubscriptions: wrapPushSubscriptions(tm, p.PushSubscriptions),
 		NotifyStates:      wrapNotifyStates(tm, p.NotifyStates),
+		Rekeyer:           wrapRekeyer(tm, p.Rekeyer),
 		Keys:              wrapKeys(tm, p.Keys),
 	}
 }
