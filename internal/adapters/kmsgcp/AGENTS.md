@@ -9,7 +9,7 @@ Owns: this adapter and its in-process KMS fake (test only). Does not own: key an
 - Key ids in the ring (`KeyID`): `k-signal`, `k-reviewer`, `k-identity`, `k-author`, `k-rate` (MAC keys, HMAC_SHA256) and `k-my-signals`, `k-push` (symmetric encryption).
 - HMAC version n is `cryptoKeyVersions/n` of that key. `Config.Version` (default 1) is the current HMAC version, the same number for every MAC key. Encrypt uses the key's primary version; `Sealed.Version` is read from the response.
 - Permissions per unit (bound per key by `infra/modules/gcp/kms_keys`, input `key_access`; M2-16): write-api: `useToSign` on identity, signal, rate (author and reviewer when wired); `useToEncrypt` + `useToDecrypt` on my-signals, push. job-notify: `useToDecrypt` on my-signals, push; `useToSign` on author only (the author test in `internal/notify`). job-batcher: none. read-api: none.
-- Tests use the fake `API`; no network, no credentials. The real `client` is exercised only by cloud acceptance (M2-16).
+- Tests use the fake `API`; no network, no credentials. The real `client` is exercised only by `realkms_test.go`, which skips unless the operator names two key rings (`PC_KMS_TEST_RING_A`, `PC_KMS_TEST_RING_B`). Use `dev` rings only; agents never run it.
 
 ## Rotation procedure (M2-00: versioned HMAC results; M2 runs on version 1)
 1. Operator creates version N+1 on every MAC key (all at the same number) and a new primary version on `k-my-signals` and `k-push`. Old versions stay enabled.
@@ -21,6 +21,7 @@ Rollback before step 4: set `Config.Version` back to N.
 ## Commands
 - `docker exec pc-<id>-dev go test -tags gcp ./internal/adapters/kmsgcp/`
 - `docker exec pc-<id>-dev go tool golangci-lint run --build-tags gcp ./internal/adapters/kmsgcp/...`
+- Real KMS (operator, Application Default Credentials that may use the keys of both rings): `PC_KMS_TEST_RING_A=projects/<project>/locations/<region>/keyRings/<ring> PC_KMS_TEST_RING_B=<second ring> go test -tags gcp -count=1 -v -run TestRealKMS ./internal/adapters/kmsgcp/`
 
 ## Gotchas
 - KMS NotFound, InvalidArgument, FailedPrecondition map to `data.ErrInvalid`; Unavailable, DeadlineExceeded, ResourceExhausted, Aborted, Internal to `data.ErrUnavailable`.
