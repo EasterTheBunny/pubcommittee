@@ -19,10 +19,10 @@ import (
 )
 
 // wire validates the settings, then builds the job on the managed Postgres
-// (its DSN read from Secret Manager), the cloud stores, Cloud KMS (the job
-// only decrypts, by the key permissions it is granted), and Web Push signed
-// with the VAPID private key read from Secret Manager. It never imports a
-// local-only adapter (depguard, test/ci/deps.sh).
+// (its DSN read from Secret Manager), the cloud stores, Cloud KMS (by the
+// key permissions it is granted, the job decrypts, and signs with k-author
+// only), and Web Push signed with the VAPID private key read from Secret
+// Manager. It never imports a local-only adapter (depguard, test/ci/deps.sh).
 func wire(ctx context.Context, tel *telemetry.Telemetry, getenv func(string) string) (notify.Deps, func(), error) {
 	s, err := cloudConfig(getenv)
 	if err != nil {

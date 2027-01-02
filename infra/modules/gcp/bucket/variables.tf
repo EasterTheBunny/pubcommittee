@@ -51,6 +51,6 @@ variable "object_viewers" {
 
 variable "object_creators" {
   type        = set(string)
-  description = "IAM members granted roles/storage.objectCreator on this bucket (create only, no overwrite or delete). Use with object_viewers for a unit that appends objects, such as job-notify writing review events to the feed."
+  description = "IAM members granted roles/storage.objectCreator on this bucket (create only, no overwrite or delete). Use with object_viewers for a unit that only adds new objects. It does not fit a unit that replaces an object, such as job-notify updating the feed file."
   default     = []
 }

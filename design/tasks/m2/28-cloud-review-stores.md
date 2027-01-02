@@ -29,7 +29,7 @@ Every M2 feature that runs on `scripts/local.sh up` can run on the `gcp` target:
 **Part B: wiring (after the M2-05 cloud code merges, since it owns `cmd/write-api/wiring_cloud.go`)**
 - `internal/cloudports`: `Reviews` and `Snapshots` for `read-api` and `job-exports` (the M2-14 cloud note).
 - `cmd/write-api` gcp: turn on the review, moderation, and notification routes with the new stores.
-- `cmd/job-batcher` and `cmd/job-notify` gcp wiring in place of `errCloudPhase`: Postgres DSN and the VAPID private key from Secret Manager by reference (`gcpsecret`), keys from `kmsgcp` (`job-notify` decrypt only; `job-batcher` no keys), `adapters/webpush`.
+- `cmd/job-batcher` and `cmd/job-notify` gcp wiring in place of `errCloudPhase`: Postgres DSN and the VAPID private key from Secret Manager by reference (`gcpsecret`), keys from `kmsgcp` (`job-notify` decrypt, and sign with `k-author` only; `job-batcher` no keys), `adapters/webpush`.
 - List every env var and secret reference each unit reads, for M2-16.
 
 **Out**
