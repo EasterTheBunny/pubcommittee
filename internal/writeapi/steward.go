@@ -99,7 +99,7 @@ func (s *Server) keepNoteAuthor(ctx context.Context, p Principal, e data.LogEntr
 	if e.Note == "" || s.mod.Actions == nil {
 		return nil
 	}
-	key, err := s.authorKey(ctx, p.Account.ID, write.CurrentKeyVer)
+	key, err := s.authorKey(ctx, p.Account.ID, write.AuthorKeyVer)
 	if err != nil {
 		return err
 	}

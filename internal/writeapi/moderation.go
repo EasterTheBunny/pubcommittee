@@ -233,7 +233,7 @@ func (s *Server) createFlag(w http.ResponseWriter, r *http.Request, p Principal)
 		s.failWith(w, r, refuseForbidden("you cannot flag your own comment, thread, or suggested edit"))
 		return
 	}
-	key, err := s.authorKey(r.Context(), p.Account.ID, write.CurrentKeyVer)
+	key, err := s.authorKey(r.Context(), p.Account.ID, write.AuthorKeyVer)
 	id, err2 := itemID("f")
 	if err := errors.Join(err, err2); err != nil {
 		s.failWith(w, r, err)

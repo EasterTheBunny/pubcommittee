@@ -19,6 +19,7 @@ func NewPrivatePorts(db *DB, keys write.Keys) write.PrivatePorts {
 		RequestReasons:    NewRequestReasons(db),
 		PushSubscriptions: NewPushSubscriptions(db, keys),
 		NotifyStates:      NewNotifyStates(db),
+		Rekeyer:           NewRekeyer(db, keys),
 		Keys:              keys,
 	}
 }

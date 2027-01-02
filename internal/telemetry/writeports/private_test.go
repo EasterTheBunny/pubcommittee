@@ -236,6 +236,7 @@ func TestWrapPrivateKeepsNilPortsNil(t *testing.T) {
 		"RequestReasons":    got.RequestReasons == nil,
 		"PushSubscriptions": got.PushSubscriptions == nil,
 		"NotifyStates":      got.NotifyStates == nil,
+		"Rekeyer":           got.Rekeyer == nil,
 		"Keys":              got.Keys == nil,
 	}
 	for name, isNil := range nilPorts {

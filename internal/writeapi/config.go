@@ -120,6 +120,12 @@ type Config struct {
 	// steward role; 0 is no limit. Stewards have no limit. `GET /v1/me` publishes the value so the web app
 	// uses the same one (M2-19; provisional, tuned from tester sessions).
 	SuggestionMaxLines int
+	// OldestKeyVersion is the lowest key version a stored row may still be at. A row found under it or a later
+	// version is moved to the current one when its owner next touches it (rekey.go). Zero means the first version.
+	OldestKeyVersion int
+	// OldestIdentityKeyVersion is the same for sign-in identities. They move only when the person signs in, so
+	// their older key version stays in use long after the re-keying job has moved every other row.
+	OldestIdentityKeyVersion int
 }
 
 // validate reports ErrInvalid for a configuration the service cannot run on.

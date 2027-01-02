@@ -148,9 +148,10 @@ func (s *Server) isAuthor(ctx context.Context, acct write.AccountID, stored data
 // pseudonymFor is the person's name in one bill: HMAC(k_author, "pseudonym" ‖
 // account id ‖ bill id) picks an adjective, a noun, and four digits, so the
 // same person has the same name in a bill and a different one in each other
-// bill, and nothing is stored to link them.
+// bill, and nothing is stored to link them. The key version is fixed, so a key
+// rotation renames nobody.
 func (s *Server) pseudonymFor(ctx context.Context, acct write.AccountID, bill data.BillRef) (string, error) {
-	k, err := s.ports.Keys.HMAC(ctx, write.KeyAuthor, write.CurrentKeyVer,
+	k, err := s.ports.Keys.HMAC(ctx, write.KeyAuthor, write.AuthorKeyVer,
 		write.JoinParts("pseudonym", string(acct), review.BillID(bill)))
 	if err != nil {
 		return "", fmt.Errorf("pseudonym: %w", err)
@@ -176,7 +177,7 @@ func (s *Server) authorshipFor(ctx context.Context, acct write.AccountID, bill d
 	if err != nil {
 		return authorship{}, err
 	}
-	key, err := s.authorKey(ctx, acct, write.CurrentKeyVer)
+	key, err := s.authorKey(ctx, acct, write.AuthorKeyVer)
 	if err != nil {
 		return authorship{}, err
 	}
@@ -664,7 +665,7 @@ func (s *Server) othersSupport(ctx context.Context, p Principal, id string) (boo
 	if t.Support == 0 {
 		return false, nil
 	}
-	key, err := write.NewSignalKey(ctx, s.ports.Keys, p.Account.ID, item)
+	key, err := s.signalKey(ctx, p.Account.ID, item)
 	if err != nil {
 		return false, fmt.Errorf("signal key: %w", err)
 	}

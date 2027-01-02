@@ -151,7 +151,7 @@ func (s *Server) ownTags(ctx context.Context, acct write.AccountID, billID strin
 func (s *Server) setBillSignal(
 	ctx context.Context, p Principal, t signalTarget, val write.SignalValue, tags tagSet,
 ) error {
-	key, err := write.NewSignalKey(ctx, s.ports.Keys, p.Account.ID, t.item)
+	key, err := s.signalKey(ctx, p.Account.ID, t.item)
 	if err != nil {
 		return fmt.Errorf("signal key: %w", err)
 	}
@@ -193,7 +193,7 @@ func (s *Server) newTags(ctx context.Context, p Principal, have, want []data.Ite
 		if slices.Contains(have, it) {
 			continue
 		}
-		k, err := write.NewSignalKey(ctx, s.ports.Keys, p.Account.ID, it)
+		k, err := s.signalKey(ctx, p.Account.ID, it)
 		if err != nil {
 			return fmt.Errorf("signal key: %w", err)
 		}
@@ -211,7 +211,7 @@ func (s *Server) withdrawKeys(
 		if slices.Contains(want, it) {
 			continue
 		}
-		k, err := write.NewSignalKey(ctx, s.ports.Keys, p.Account.ID, it)
+		k, err := s.signalKey(ctx, p.Account.ID, it)
 		if err != nil {
 			return nil, fmt.Errorf("signal key: %w", err)
 		}
@@ -253,7 +253,7 @@ func (s *Server) removeOwn(ctx context.Context, p Principal, it data.ItemRef) er
 // clearBillSignal withdraws the person's signal on the bill and every reason tag and rider pick they hold on it,
 // in one atomic ledger change, and removes them from the own list.
 func (s *Server) clearBillSignal(ctx context.Context, p Principal, item data.ItemRef) error {
-	key, err := write.NewSignalKey(ctx, s.ports.Keys, p.Account.ID, item)
+	key, err := s.signalKey(ctx, p.Account.ID, item)
 	if err != nil {
 		return fmt.Errorf("signal key: %w", err)
 	}

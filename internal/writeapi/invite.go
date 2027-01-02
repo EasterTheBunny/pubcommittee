@@ -64,11 +64,16 @@ func knownProvider(p write.Provider) bool {
 // identityKey is HMAC(k_identity, provider ‖ subject): the only form in which
 // a provider subject is held or stored.
 func identityKey(ctx context.Context, k write.Keys, p write.Provider, subject string) (data.Keyed, error) {
-	key, err := k.HMAC(ctx, write.KeyIdentity, write.CurrentKeyVer, write.JoinParts(string(p), subject))
+	key, err := k.HMAC(ctx, write.KeyIdentity, write.CurrentKeyVer, identityMessage(p, subject))
 	if err != nil {
 		return data.Keyed{}, fmt.Errorf("identity key: %w", err)
 	}
 	return key, nil
+}
+
+// identityMessage is what an identity key hashes.
+func identityMessage(p write.Provider, subject string) []byte {
+	return write.JoinParts(string(p), subject)
 }
 
 // inviteList holds invites by identity key, so raw subjects are dropped at

@@ -43,7 +43,7 @@ func (s *Server) recordAction(ctx context.Context, p Principal, kind write.ModAc
 	if s.mod.Actions == nil {
 		return nil
 	}
-	key, err := s.authorKey(ctx, p.Account.ID, write.CurrentKeyVer)
+	key, err := s.authorKey(ctx, p.Account.ID, write.AuthorKeyVer)
 	if err != nil {
 		return err
 	}
@@ -69,7 +69,7 @@ func (s *Server) listActions(w http.ResponseWriter, r *http.Request, p Principal
 		s.failWith(w, r, err)
 		return
 	}
-	key, err := s.authorKey(r.Context(), p.Account.ID, write.CurrentKeyVer)
+	key, err := s.authorKey(r.Context(), p.Account.ID, write.AuthorKeyVer)
 	if err != nil {
 		s.failWith(w, r, err)
 		return

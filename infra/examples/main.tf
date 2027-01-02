@@ -28,7 +28,7 @@ provider "google-beta" {
 }
 
 locals {
-  units = toset(["read-api", "admin-api", "job-ingest", "job-summarize", "job-exports", "write-api", "job-batcher", "job-notify"])
+  units = toset(["read-api", "admin-api", "job-ingest", "job-summarize", "job-exports", "write-api", "job-batcher", "job-notify", "job-rekey"])
 }
 
 # One service account per unit. read-api gets read-only database access and no SQL or key roles.
@@ -48,6 +48,7 @@ module "sa" {
     "write-api"     = ["roles/datastore.user"]
     "job-batcher"   = ["roles/datastore.user"]
     "job-notify"    = ["roles/datastore.viewer"]
+    "job-rekey"     = []
   }[each.key]
 }
 
@@ -240,13 +241,13 @@ module "kms" {
   key_ring_name = "example-ring"
 
   key_access = {
-    "k-signal"     = { sign = [module.sa["write-api"].member] }
-    "k-reviewer"   = { sign = [module.sa["write-api"].member] }
+    "k-signal"     = { sign = [module.sa["write-api"].member, module.sa["job-rekey"].member] }
+    "k-reviewer"   = { sign = [module.sa["write-api"].member, module.sa["job-rekey"].member] }
     "k-identity"   = { sign = [module.sa["write-api"].member] }
     "k-author"     = { sign = [module.sa["write-api"].member] }
     "k-rate"       = { sign = [module.sa["write-api"].member] }
-    "k-my-signals" = { encrypt_decrypt = [module.sa["write-api"].member], decrypt = [module.sa["job-notify"].member] }
-    "k-push"       = { encrypt_decrypt = [module.sa["write-api"].member], decrypt = [module.sa["job-notify"].member] }
+    "k-my-signals" = { encrypt_decrypt = [module.sa["write-api"].member, module.sa["job-rekey"].member], decrypt = [module.sa["job-notify"].member] }
+    "k-push"       = { encrypt_decrypt = [module.sa["write-api"].member, module.sa["job-rekey"].member], decrypt = [module.sa["job-notify"].member] }
   }
 }
 
@@ -261,6 +262,7 @@ module "secrets" {
       module.sa["write-api"].member,
       module.sa["job-batcher"].member,
       module.sa["job-notify"].member,
+      module.sa["job-rekey"].member,
     ] }
     "google-client-secret" = { accessors = [module.sa["write-api"].member] }
     "facebook-app-secret"  = { accessors = [module.sa["write-api"].member] }
@@ -286,18 +288,20 @@ module "write_api" {
   deletion_protection   = false
 
   env = {
-    GCP_PROJECT              = var.project
-    GCS_BUCKET               = var.bucket_names["documents"]
-    WEB_ORIGIN               = var.web_origin
-    PUBLIC_URL               = "https://${var.account_domain}"
-    GOOGLE_CLIENT_ID         = "example-google-client-id"
-    FACEBOOK_APP_ID          = "example-facebook-app-id"
-    KMS_KEY_RING             = module.kms.key_ring_id
-    KMS_KEY_VERSION          = "1"
-    VAPID_PUBLIC_KEY         = "example-vapid-public-key"
-    GOOGLE_CLIENT_SECRET_REF = module.secrets.version_refs["google-client-secret"]
-    FACEBOOK_APP_SECRET_REF  = module.secrets.version_refs["facebook-app-secret"]
-    POSTGRES_DSN_SECRET_REF  = module.secrets.version_refs["postgres-dsn"]
+    GCP_PROJECT                     = var.project
+    GCS_BUCKET                      = var.bucket_names["documents"]
+    WEB_ORIGIN                      = var.web_origin
+    PUBLIC_URL                      = "https://${var.account_domain}"
+    GOOGLE_CLIENT_ID                = "example-google-client-id"
+    FACEBOOK_APP_ID                 = "example-facebook-app-id"
+    KMS_KEY_RING                    = module.kms.key_ring_id
+    KMS_KEY_VERSION                 = "1"
+    KMS_OLDEST_KEY_VERSION          = "1"
+    KMS_OLDEST_IDENTITY_KEY_VERSION = "1"
+    VAPID_PUBLIC_KEY                = "example-vapid-public-key"
+    GOOGLE_CLIENT_SECRET_REF        = module.secrets.version_refs["google-client-secret"]
+    FACEBOOK_APP_SECRET_REF         = module.secrets.version_refs["facebook-app-secret"]
+    POSTGRES_DSN_SECRET_REF         = module.secrets.version_refs["postgres-dsn"]
   }
 }
 
@@ -356,6 +360,29 @@ module "job_notify" {
     cron                  = var.notify_schedule.cron
     time_zone             = var.notify_schedule.time_zone
     service_account_email = module.sa_scheduler.email
+  }
+}
+
+# No schedule: the operator runs it during a key rotation (internal/adapters/kmsgcp/AGENTS.md).
+module "job_rekey" {
+  source = "../modules/gcp/cloud_run_job"
+
+  project               = var.project
+  region                = var.region
+  name                  = "job-rekey"
+  image                 = var.images["job-rekey"]
+  service_account_email = module.sa["job-rekey"].email
+  cpu                   = "1"
+  memory                = "512Mi"
+  timeout_seconds       = 3600
+  otlp_endpoint         = var.otlp_endpoint
+  deletion_protection   = false
+
+  env = {
+    KMS_KEY_RING            = module.kms.key_ring_id
+    KMS_KEY_VERSION         = "1"
+    KMS_OLDEST_KEY_VERSION  = "1"
+    POSTGRES_DSN_SECRET_REF = module.secrets.version_refs["postgres-dsn"]
   }
 }
 
